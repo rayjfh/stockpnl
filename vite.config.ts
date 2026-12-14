@@ -1,0 +1,33 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwind from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
+export default defineConfig({
+  base: process.env.BASE_PATH || "/",
+  plugins: [
+    react(),
+    tailwind(),
+    VitePWA({
+      registerType: "autoUpdate",
+      manifest: {
+        lang: "zh-TW",
+        name: "StockPnL 股票損益",
+        short_name: "StockPnL",
+        theme_color: "#008a70",
+        background_color: "#f6f8fa",
+        display: "standalone",
+        start_url: "./",
+        scope: "./",
+        icons: [192, 512].map((n) => ({
+          src: "icon" + n + ".png",
+          sizes: n + "x" + n,
+          type: "image/png",
+        })),
+      },
+      workbox: {
+        maximumFileSizeToCacheInBytes: 10000000,
+        globPatterns: ["**/*.{js,css,html,png,webmanifest,gz}"],
+      },
+    }),
+  ],
+});

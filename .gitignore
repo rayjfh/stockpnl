@@ -1,0 +1,11 @@
+node_modules
+dist
+public/ocr
+public/tw.json
+playwright-report
+test-results
+.env*
+*.backup.json
+*.csv
+*.tsv
+preview-root

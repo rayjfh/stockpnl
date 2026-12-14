@@ -1,0 +1,958 @@
+import { useState, useEffect, useMemo, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  LayoutDashboard,
+  Wallet,
+  ArrowLeftRight,
+  ChartNoAxesCombined,
+  Moon,
+  Sun,
+  RefreshCw,
+  ImagePlus,
+  Plus,
+  Search,
+  ArrowUpDown,
+  ChevronDown,
+  X,
+  Eye,
+  EyeOff,
+  Clock3,
+  Layers,
+  Triangle,
+  Upload,
+  ChevronRight,
+  Settings as Gear,
+} from "lucide-react";
+import { useLiveQuery } from "dexie-react-hooks";
+import type Decimal from "decimal.js";
+import {
+  blank,
+  positions,
+  day,
+  rate,
+  sum,
+  us,
+  D,
+  type Row,
+  type Entry,
+} from "./model";
+import { db, init, initial, remove } from "./db";
+import { market, sample, state, stale, connect, endpoint } from "./market";
+import { Chart, Spark, fakePoints } from "./Chart";
+import { Editor, type Form } from "./Editor";
+import { Settings } from "./Settings";
+import { read } from "./ocr";
+import "./style.css";
+const nav = ["投資總覽", "我的持股", "交易紀錄", "損益歷史"];
+const icons = [LayoutDashboard, Wallet, ArrowLeftRight, ChartNoAxesCombined];
+function pref(k: string, d: string) {
+  return localStorage.getItem(k) || d;
+}
+function usePref(k: string, d: string) {
+  const [v, s] = useState(pref(k, d));
+  return [
+    v,
+    (x: string) => {
+      localStorage.setItem(k, x);
+      s(x);
+    },
+  ] as const;
+}
+const color = (n?: Decimal) => (n?.gt(0) ? "up" : n?.lt(0) ? "down" : "");
+const fmt = (n?: Decimal, sign = false, min = 0) =>
+  n
+    ? (sign && n.gt(0) ? "+" : "") +
+      n
+        .toFixed(Math.max(min, Math.min(n.decimalPlaces(), 2)))
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+    : "—";
+const pct = (n?: Decimal) => (n ? fmt(n, true, 2) + "%" : "—");
+const dt = (s: string | number) =>
+  Date.parse(String(s)) === 0
+    ? "截圖時間未知"
+    : new Date(s).toLocaleString("zh-TW", { hour12: false });
+function Logo({ s }: { s: string }) {
+  const logos: Record<string, string> = {
+    "2330": "tsmc",
+    "0050": "元大",
+    "2317": "FOXCONN",
+    "2454": "MediaTek",
+    "2881": "富邦",
+    "00878": "國泰",
+  };
+  return <span className={"logo l" + s}>{logos[s] || s.slice(0, 2)}</span>;
+}
+function App() {
+  const [page, go] = useState(0),
+    [dark, theme] = usePref("theme", "light"),
+    [unit, currency] = usePref("unit", "TWD"),
+    [selected, choose] = usePref("portfolio", "main"),
+    [seconds, change] = usePref("seconds", "30"),
+    [sort, order] = usePref("sort", "預設排序");
+  const [modal, show] = useState(""),
+    [form, edit] = useState<Form>(),
+    [detail, view] = useState<Row>(),
+    [hidden, hide] = useState(false),
+    [range, zoom] = useState(0),
+    [search, find] = useState(""),
+    [open, toggle] = useState(false),
+    [online, net] = useState(navigator.onLine),
+    [message, msg] = useState(""),
+    [busy, spin] = useState(false),
+    [status, progress] = useState(""),
+    [tick, clock] = useState(Date.now());
+  const input = useRef<HTMLInputElement>(null),
+    lock = useRef(false),
+    batch = useRef(0);
+  const data = useLiveQuery(async () => ({
+    ps: await db.portfolios.toArray(),
+    a: [...(await db.holdings.toArray()), ...(await db.transactions.toArray())],
+    q: await db.priceCache.toArray(),
+    days: await db.dailySnapshots.toArray(),
+  }));
+  const p = data?.ps.find((x) => x.id === selected) || data?.ps[0] || initial,
+    isUS = unit === "USD",
+    demo =
+      !!data &&
+      !data.a.length &&
+      data.ps.length === 1 &&
+      p.id === "main" &&
+      pref("display", "sample") === "sample";
+  const actual = data?.a.filter((x) => x.p === p.id && us(x.s) === isUS) || [];
+  const { entries, quotes } = demo
+    ? sample(isUS)
+    : { entries: actual, quotes: data?.q || [] };
+  const rows = positions(entries, quotes),
+    value = sum(rows, "value"),
+    today = sum(rows, "today"),
+    total = sum(rows, "total"),
+    prev = sum(rows, "prev"),
+    invest = sum(rows, "invest");
+  const symbols = [...new Set(actual.map((x) => x.s))].sort().join(",");
+  const date = day(isUS),
+    allDays = (data?.days || [])
+      .filter((x) => x.p === p.id && x.c === isUS)
+      .sort((a, b) => a.at - b.at);
+  const daily = [
+    ...new Map(allDays.map((x) => [x.date, x])).values(),
+  ].reverse();
+  const points = useMemo(
+    () =>
+      demo
+        ? fakePoints(range, Number((range ? total : today) || 0), isUS)
+        : allDays
+            .filter((x) =>
+              range
+                ? x.at > tick - [0, 7, 30, 90, 365][range] * 86400000
+                : x.date === date && x.today !== undefined,
+            )
+            .map((x) => ({
+              at: Date.parse(
+                new Date(x.at)
+                  .toLocaleString("sv-SE", {
+                    timeZone: isUS ? "America/New_York" : "Asia/Taipei",
+                  })
+                  .replace(" ", "T") + "Z",
+              ),
+              value: Number(range ? x.total : x.today),
+            })),
+    [data, range, isUS, demo, p.id, tick],
+  );
+  const adjustment = rows.some(
+      (r) =>
+        r.adjust ||
+        (r.q && !r.q.prev) ||
+        (r.q?.prev &&
+          +r.q.prev > 0 &&
+          Math.abs(+r.q.price / +r.q.prev - 1) > 0.2),
+    ),
+    missing = rows.some((r) => !r.q && !r.qty.isZero()),
+    expired = rows.some((r) => r.q && stale(r.q)),
+    estimated = rows.some((r) => r.estimate || r.adjust);
+  const last = rows.flatMap((r) => (r.q ? [r.q.at] : [])).sort()[0];
+  const todayRate = rate(today, prev),
+    totalRate = rate(total, invest);
+  async function manual(s: string) {
+    const price = prompt("手動現價")?.trim();
+    if (!price) return;
+    const prev = prompt("昨日收盤價（可留空）")?.trim();
+    if (
+      !/^\d{1,15}(\.\d{1,10})?$/.test(price) ||
+      +price <= 0 ||
+      (prev && (!/^\d{1,15}(\.\d{1,10})?$/.test(prev) || +prev <= 0))
+    ) {
+      alert("價格格式錯誤");
+      return;
+    }
+    await db.priceCache.put({
+      s,
+      price,
+      prev: prev || undefined,
+      source: "手動輸入",
+      delay: "手動",
+      state: "未確認",
+      at: new Date().toISOString(),
+    });
+    close();
+  }
+  const close = () => {
+    show("");
+    edit(undefined);
+    view(undefined);
+  };
+  function editor(e?: Entry) {
+    edit({ rows: [e || blank(p.id)], editing: !!e });
+    show("edit");
+  }
+  async function refresh() {
+    if (lock.current || !navigator.onLine) return;
+    spin(true);
+    lock.current = true;
+    msg("");
+    try {
+      if (!symbols || demo) {
+        await new Promise((r) => setTimeout(r, 450));
+        clock(Date.now());
+        return;
+      }
+
+      if (isUS && !endpoint) {
+        batch.current = Date.now();
+        msg("美股尚未設定代理，請手動更新價格");
+        return;
+      }
+      const list = await market.fetch(symbols.split(","));
+      if (endpoint && !isUS && list.some((q) => q.delay.includes("盤後")))
+        msg("盤中報價不足，部分股票僅有盤後資料");
+      batch.current = Date.now();
+      await db.transaction("rw", db.priceCache, async () => {
+        for (const q of list) {
+          const old = await db.priceCache.get(q.s);
+          if (
+            !old ||
+            old.at < q.at ||
+            (old.at === q.at && q.source === "富果 Fugle")
+          )
+            await db.priceCache.put(q);
+        }
+      });
+      if (list.length !== symbols.split(",").length)
+        msg("部分代號無行情，保留快取或手動價");
+    } catch {
+      msg("行情讀取失敗或逾時，快取可能已過期");
+    } finally {
+      lock.current = false;
+      spin(false);
+      clock(Date.now());
+    }
+  }
+  useEffect(() => {
+    function update() {
+      net(navigator.onLine);
+    }
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  useEffect(() => {
+    batch.current = 0;
+    if (!online || !symbols) {
+      msg("");
+      return;
+    }
+    refresh();
+    if (+seconds) {
+      const timer = setInterval(() => {
+        if (!document.hidden) {
+          clock(Date.now());
+          if (endpoint || Date.now() - batch.current >= 600000) refresh();
+        }
+      }, +seconds * 1000);
+      return () => clearInterval(timer);
+    }
+  }, [symbols, online, seconds, p.id, endpoint]);
+  useEffect(() => {
+    if (
+      demo ||
+      !online ||
+      !value ||
+      !total ||
+      expired ||
+      missing ||
+      !last ||
+      day(isUS, new Date(last)) !== date
+    )
+      return;
+    const at = Date.now();
+    db.dailySnapshots.put({
+      id: p.id + "-" + unit + "-" + Math.floor(at / 60000),
+      p: p.id,
+      c: isUS,
+      date,
+      at,
+      value: value.toFixed(),
+      total: total.toFixed(),
+      today: today?.toFixed(),
+    });
+  }, [
+    demo,
+    unit,
+    p.id,
+    date,
+    value?.toFixed(),
+    today?.toFixed(),
+    total?.toFixed(),
+    last,
+    online,
+    expired,
+    message,
+  ]);
+  async function upload(list: File[]) {
+    if (!list.length || status) return;
+    progress("載入本機辨識器…");
+    show("loading");
+    try {
+      const result = await read(list, p.id, progress);
+      edit({ ...result, files: list });
+      show("edit");
+    } catch (e) {
+      alert("無法辨識，請更換圖片或手動輸入。" + String(e));
+      close();
+    } finally {
+      progress("");
+    }
+  }
+  useEffect(() => {
+    function paste(e: ClipboardEvent) {
+      if (!form && e.clipboardData?.files.length)
+        upload([...e.clipboardData.files]);
+    }
+    function drop(e: DragEvent) {
+      e.preventDefault();
+      if (!form && e.dataTransfer?.files.length)
+        upload([...e.dataTransfer.files]);
+    }
+    function prevent(e: DragEvent) {
+      e.preventDefault();
+    }
+    window.addEventListener("paste", paste);
+    window.addEventListener("drop", drop);
+    window.addEventListener("dragover", prevent);
+    return () => {
+      window.removeEventListener("paste", paste);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragover", prevent);
+    };
+  }, [p.id, status, form]);
+  useEffect(() => {
+    if (!modal) return;
+    const dialog = document.querySelector("dialog")!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [modal]);
+  if (!data) return <p>載入中…</p>;
+  const visible = rows
+    .filter((r) => r.qty.gt(0) || page === 1)
+    .filter((r) => (r.s + r.name).toLowerCase().includes(search.toLowerCase()));
+  if (sort === "股票代號") visible.sort((a, b) => a.s.localeCompare(b.s));
+  else if (sort !== "預設排序") {
+    const key =
+      sort === "市值" ? "value" : sort === "今日損益" ? "today" : "total";
+    visible.sort((a, b) => Number(b[key] || 0) - Number(a[key] || 0));
+  }
+  const portfolioMenu = (
+    <div className="relative">
+      <button className="portfolio" onClick={() => toggle(!open)}>
+        <Layers size={16} />
+        {p.name}
+        <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="menu">
+          {data.ps.map((x) => (
+            <button
+              key={x.id}
+              onClick={() => {
+                choose(x.id);
+                toggle(false);
+                find("");
+              }}
+            >
+              {x.name}
+            </button>
+          ))}
+          <button
+            onClick={async () => {
+              const name = prompt("投資組合名稱")?.trim();
+              if (name && name.length <= 64) {
+                const id = crypto.randomUUID();
+                await db.portfolios.add({ id, name });
+                choose(id);
+              }
+              toggle(false);
+            }}
+          >
+            <Plus size={16} />
+            新增投資組合
+          </button>
+          {demo && (
+            <button
+              onClick={() => {
+                localStorage.setItem("display", "empty");
+                toggle(false);
+              }}
+            >
+              關閉示範資料
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  const tabs = (
+    <div className="tabs">
+      {["TWD", "USD"].map((x) => (
+        <button
+          className={x === unit ? "active" : ""}
+          key={x}
+          onClick={() => {
+            currency(x);
+            find("");
+          }}
+        >
+          {x}
+        </button>
+      ))}
+    </div>
+  );
+  const add = (
+    <button className="outline" onClick={() => editor()}>
+      <Plus size={17} />
+      手動新增
+    </button>
+  );
+  const mask = (s: string) => (hidden ? "••••" : s);
+  const actions = (e: Entry) => (
+    <div className="flex gap-4">
+      <button onClick={() => editor(e)}>編輯</button>
+      <button
+        className="up"
+        onClick={async () => {
+          if (confirm("確定刪除這筆紀錄？"))
+            try {
+              await remove(e);
+              close();
+            } catch (err) {
+              alert(String(err));
+            }
+        }}
+      >
+        刪除
+      </button>
+    </div>
+  );
+  return (
+    <div className={dark}>
+      <header>
+        <div className="wrap bar">
+          <button className="brand" onClick={() => go(0)}>
+            <img src={import.meta.env.BASE_URL + "icon192.png"} />
+            StockPnL
+          </button>
+          <nav>
+            {nav.map((v, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={v}
+                  className={i === page ? "chosen" : ""}
+                  onClick={() => {
+                    go(i);
+                    find("");
+                    toggle(false);
+                  }}
+                >
+                  <Icon size={18} />
+                  {v}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="flex items-center gap-4 ml-auto">
+            <button
+              aria-label="切換主題"
+              onClick={() => theme(dark === "dark" ? "light" : "dark")}
+            >
+              {dark === "dark" ? <Sun /> : <Moon />}
+            </button>
+            <button aria-label="設定" onClick={() => show("settings")}>
+              <Gear />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="heading">
+          <div className="flex items-center gap-4">
+            <h1>{nav[page]}</h1>
+            {portfolioMenu}
+          </div>
+          <div className="flex gap-3">
+            <button
+              aria-label="更新行情"
+              className="outline refresh"
+              onClick={() => refresh()}
+              disabled={!online || busy}
+            >
+              <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
+              更新行情
+            </button>
+            <button
+              aria-label="匯入截圖"
+              className="primary"
+              onClick={() => show("upload")}
+            >
+              <ImagePlus size={18} />
+              匯入截圖
+            </button>
+          </div>
+        </div>
+        <div className="status">
+          {demo && <span className="badge">模擬資料</span>}
+          <span>
+            <i />
+            {isUS ? "美股" : "台股"} {demo ? "交易中" : state(isUS) + "（估）"}
+          </span>
+          <span>
+            <Clock3 size={14} />
+            {demo ? "13:30:00" : last ? dt(last) : "尚無行情"} 更新
+          </span>
+          {!demo && (
+            <span>
+              {[...new Set(rows.map((r) => r.q?.delay))]
+                .filter(Boolean)
+                .join(" / ")}
+            </span>
+          )}
+          {!demo && !isUS && !endpoint && (
+            <span>未連接盤中行情 · 僅盤後或手動價</span>
+          )}
+          {!demo && rows.some((r) => r.q?.source === "富果 Fugle") && (
+            <span>
+              富果 · 最舊成交距今{" "}
+              {Math.max(
+                0,
+                Math.floor(
+                  (tick -
+                    Math.min(
+                      ...rows
+                        .filter((r) => r.q?.source === "富果 Fugle")
+                        .map((r) => Date.parse(r.q!.at)),
+                    )) /
+                    1000,
+                ),
+              )}{" "}
+              秒
+            </span>
+          )}
+          {page !== 0 && tabs}
+        </div>
+        {(!online ||
+          (!demo &&
+            (expired || missing || estimated || message || adjustment))) && (
+          <p className="warn">
+            {!online
+              ? "離線 · 行情已過期，已暫停更新"
+              : message || (expired ? "行情已過期" : "")}{" "}
+            {missing ? "行情不足，請補現價。" : ""}{" "}
+            {adjustment ? "請檢查除權息或分割，可編輯持股和手動昨收修正。" : ""}{" "}
+            {estimated ? "損益為估算，請核對基準日、交易及特殊事件。" : ""}
+          </p>
+        )}
+        {page === 0 && (
+          <section className="card hero">
+            <div className="summary">
+              <div className="flex items-center justify-between">
+                <div className="flex gap-2 items-center">
+                  總持股市值
+                  <button aria-label="切換金額" onClick={() => hide(!hidden)}>
+                    {hidden ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+                {tabs}
+              </div>
+              <strong>{mask(fmt(value))}</strong>
+              {[
+                ["今日損益", today, todayRate],
+                ["累計損益", total, totalRate],
+              ].map(([label, v, r]) => (
+                <div className="metric" key={String(label)}>
+                  <span>{String(label)}</span>
+                  <b className={color(v as Decimal)}>
+                    {mask(fmt(v as Decimal, true))}
+                  </b>
+                  <em className={color(r as Decimal)}>
+                    {r && <Triangle size={9} fill="currentColor" />}
+                    {mask(pct((r as Decimal)?.abs()).replace("+", ""))}
+                  </em>
+                </div>
+              ))}
+            </div>
+            <div className="trend">
+              <div className="flex justify-between items-center">
+                <h3>{range ? "累計" : "當日"}損益走勢</h3>
+                <div className="ranges">
+                  {["1日", "1週", "1月", "3月", "1年"].map((x, i) => (
+                    <button
+                      key={x}
+                      className={i === range ? "selected" : ""}
+                      onClick={() => zoom(i)}
+                    >
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {!hidden && (
+                <Chart points={points} range={range} dark={dark === "dark"} />
+              )}
+            </div>
+          </section>
+        )}
+        {page <= 1 && (
+          <section className="card holdings">
+            <div className="tools">
+              <h2>
+                持股清單<small>{visible.length}</small>
+              </h2>
+              <div className="search">
+                <Search size={17} />
+                <input
+                  placeholder="搜尋股票名稱或代號"
+                  value={search}
+                  onChange={(x) => find(x.target.value)}
+                />
+              </div>
+              <label className="sort">
+                <ArrowUpDown size={16} />
+                <select
+                  aria-label="排序"
+                  value={sort}
+                  onChange={(x) => order(x.target.value)}
+                >
+                  {["預設排序", "股票代號", "市值", "今日損益", "累計損益"].map(
+                    (x) => (
+                      <option key={x}>{x}</option>
+                    ),
+                  )}
+                </select>
+                <ChevronDown size={14} />
+              </label>
+              {add}
+            </div>
+            <div className="ledger">
+              <div className="tr th">
+                {[
+                  "股票名稱",
+                  "持有股數",
+                  "平均成本",
+                  "目前股價",
+                  demo ? "日內走勢" : "昨日收盤",
+                  "今日損益",
+                  "累計損益",
+                  "持股市值",
+                  "",
+                ].map((x) => (
+                  <span key={x}>{x}</span>
+                ))}
+              </div>
+              {visible.map((r) => {
+                const i = entries.findIndex((x) => x.s === r.s),
+                  delta = r.q?.prev ? D(r.q.price).sub(r.q.prev) : undefined;
+                return (
+                  <button
+                    className="tr row"
+                    key={r.s}
+                    onClick={() => {
+                      view(r);
+                      show("detail");
+                    }}
+                  >
+                    <span className="stock">
+                      <Logo s={r.s} />
+                      <b>
+                        {r.name}
+                        <small>{r.s}</small>
+                      </b>
+                    </span>
+                    <span>
+                      {mask(
+                        Number(r.qty).toLocaleString("en-US", {
+                          maximumFractionDigits: 10,
+                        }),
+                      )}
+                    </span>
+                    <span>{mask(fmt(r.avg, false, 2))}</span>
+                    <span className={color(delta)}>
+                      {r.q ? fmt(D(r.q.price), false, 2) : "—"}
+                      <small>
+                        {pct(rate(delta, r.q?.prev ? D(r.q.prev) : undefined))}
+                      </small>
+                    </span>
+                    <span>
+                      {demo ? (
+                        <Spark i={i} down={!!r.today?.lt(0)} />
+                      ) : (
+                        r.q?.prev || "—"
+                      )}
+                    </span>
+                    <span className={color(r.today)}>
+                      {mask(fmt(r.today, true))}
+                      <small>{mask(pct(rate(r.today, r.prev)))}</small>
+                    </span>
+                    <span className={color(r.total)}>
+                      {mask(fmt(r.total, true))}
+                      <small>{mask(pct(rate(r.total, r.invest)))}</small>
+                    </span>
+                    <span>{mask(fmt(r.value))}</span>
+                    <ChevronRight size={16} />
+                  </button>
+                );
+              })}
+              {!visible.length && (
+                <p className="empty">
+                  {search
+                    ? "沒有符合的股票"
+                    : "目前沒有持股，請匯入截圖或手動新增。"}
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+        {page === 2 && (
+          <section className="card panel">
+            <div className="flex justify-between">
+              <h2>買賣明細</h2>
+              {add}
+            </div>
+            {actual
+              .filter((e) => e.side !== "持股")
+              .map((e) => (
+                <article key={e.id}>
+                  <b>
+                    {e.s} · {e.side}
+                  </b>
+                  {e.date} {e.time}　{e.qty} 股 × {e.cost}　費 {e.fee || "—"} /
+                  稅 {e.tax || "—"}
+                  {actions(e)}
+                </article>
+              ))}
+            {!actual.some((e) => e.side !== "持股") && <p>尚無交易紀錄</p>}
+          </section>
+        )}
+        {page === 3 && (
+          <section className="card panel">
+            <h2>每日損益</h2>
+            <p>
+              已實現 {fmt(sum(rows, "real"), true)}　未實現{" "}
+              {fmt(sum(rows, "unreal"), true)}
+            </p>
+            {daily.map((x) => (
+              <article key={x.id}>
+                <b>{x.date}</b>市值 {x.value}　當日 {x.today || "—"}　累計{" "}
+                {x.total}
+              </article>
+            ))}
+            {!daily.length && <p>有可用行情後將在此裝置記錄損益。</p>}
+          </section>
+        )}
+        <footer>
+          資料僅儲存於此裝置，請定期備份。　
+          <a
+            href="https://www.tradingview.com/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            TradingView Lightweight Charts™ © TradingView, Inc.
+          </a>
+        </footer>
+      </main>
+      <input
+        hidden
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        onChange={(e) => {
+          upload([...(e.target.files || [])]);
+          e.target.value = "";
+        }}
+      />
+      {modal && (
+        <dialog onCancel={(e) => (status ? e.preventDefault() : close())}>
+          {!status && (
+            <button aria-label="關閉" className="close" onClick={close}>
+              <X />
+            </button>
+          )}
+          {modal === "settings" && (
+            <>
+              <Settings seconds={seconds} change={change} />
+              <h3>台股盤中報價</h3>
+              <p>
+                連接自有富果 Worker 後僅傳股票代號。此處不要填 API
+                金鑰。本次連線在重整後重設。
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  try {
+                    connect(
+                      String(
+                        new FormData(e.currentTarget).get("worker"),
+                      ).trim(),
+                    );
+                    close();
+                  } catch (err) {
+                    alert(String(err));
+                  }
+                }}
+              >
+                <label>
+                  行情 Worker 網址
+                  <input
+                    name="worker"
+                    defaultValue={endpoint}
+                    placeholder="https://stock.example.workers.dev"
+                  />
+                </label>
+                <button className="primary">套用行情來源</button>
+              </form>
+            </>
+          )}
+          {modal === "loading" && <p>{status}</p>}
+          {modal === "upload" && (
+            <>
+              <h2>匯入截圖</h2>
+              <button className="drop" onClick={() => input.current?.click()}>
+                <Upload size={32} />
+                選擇圖片、拖曳或貼上截圖<small>JPG、PNG、WebP · 可多選</small>
+              </button>
+              <label>
+                或匯入庫存 TSV（代號、名稱、股數、均價、市價、損益）
+                <input
+                  type="file"
+                  accept=".tsv"
+                  onChange={async (ev) => {
+                    const f = ev.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      if (f.size > 1000000) throw Error();
+                      const prices: Record<string, string> = {};
+                      const rows = (await f.text())
+                        .trim()
+                        .split(/\r?\n/)
+                        .map((line) => {
+                          const a = line.split("\t");
+                          if (a.length !== 6 || !/^\d+(\.\d+)?$/.test(a[4]))
+                            throw Error();
+                          const [s, name, qty, cost, v, broker] = a,
+                            e = { ...blank(p.id), s, name, qty, cost, broker };
+                          prices[e.id] = v;
+                          return e;
+                        });
+                      edit({
+                        rows,
+                        prices,
+                        files: [],
+                        texts: ["庫存清單，請核對代號和數量"],
+                      });
+                      show("edit");
+                    } catch {
+                      alert("無法讀取庫存 TSV");
+                    }
+                  }}
+                />
+              </label>
+              <p>僅在裝置辨識，預設不保留原圖。確認後將寫入「{p.name}」。</p>
+              {add}
+            </>
+          )}
+          {form && modal === "edit" && (
+            <Editor
+              form={form}
+              close={(s) => {
+                localStorage.setItem("display", "empty");
+                currency(us(s) ? "USD" : "TWD");
+                close();
+              }}
+            />
+          )}
+          {detail && modal === "detail" && (
+            <>
+              <h2>
+                {detail.name} · {detail.s}
+              </h2>
+              <p>
+                {detail.q?.source} {detail.q?.delay} {detail.q?.state}{" "}
+                {detail.q && dt(detail.q.at)}
+              </p>
+              <div className="fields">
+                {Object.entries({
+                  持有股數: detail.qty.toFixed(),
+                  平均成本: fmt(detail.avg),
+                  現價: detail.q?.price,
+                  昨日收盤: detail.q?.prev,
+                  開盤: detail.q?.open,
+                  最高: detail.q?.high,
+                  最低: detail.q?.low,
+                  漲跌: detail.q?.prev
+                    ? fmt(D(detail.q.price).sub(detail.q.prev), true)
+                    : "",
+                  市值: fmt(detail.value),
+                  今日損益: fmt(detail.today, true),
+                  累計損益: fmt(detail.total, true),
+                  報酬率: pct(rate(detail.total, detail.invest)),
+                  已實現: fmt(detail.real, true),
+                  未實現: fmt(detail.unreal, true),
+                  券商未實現: detail.h?.broker,
+                  特殊事件: detail.h?.note,
+                }).map(([k, v]) => (
+                  <div key={k}>
+                    {k}　<b>{v || "—"}</b>
+                  </div>
+                ))}
+              </div>
+              {!demo && (
+                <button className="outline" onClick={() => manual(detail.s)}>
+                  更新手動價格
+                </button>
+              )}
+              {demo ? (
+                <p>模擬資料不會寫入帳本。</p>
+              ) : detail.h ? (
+                actions(detail.h)
+              ) : (
+                <button
+                  onClick={() => {
+                    go(2);
+                    close();
+                  }}
+                >
+                  請至交易紀錄編輯
+                </button>
+              )}
+              {add}
+            </>
+          )}
+        </dialog>
+      )}
+    </div>
+  );
+}
+init()
+  .then(() => createRoot(document.getElementById("root")!).render(<App />))
+  .catch(() => alert("無法開啟本機資料庫，請確認瀏覽器儲存權限"));

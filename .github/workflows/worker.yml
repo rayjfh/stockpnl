@@ -1,0 +1,26 @@
+name: StockPnL Worker
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/worker.js', '.github/workflows/worker.yml']
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.WORKER_ORIGIN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm test
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy scripts/worker.js --name stockpnl-api --compatibility-date 2025-09-01 --keep-vars --var ORIGIN:${{ vars.WORKER_ORIGIN }}
+          secrets: FUGLE_KEY
+        env:
+          FUGLE_KEY: ${{ secrets.FUGLE_KEY }}
