@@ -27,6 +27,8 @@ jobs:
       - run: BASE_PATH=/stockpnl/ npm run build && npm run e2e
       - uses: actions/configure-pages@v5
         id: pages
+        with:
+          enablement: true
       - run: node scripts/taiwan.mjs
         continue-on-error: true
       - run: npm run build
