@@ -1,4 +1,4 @@
-// Optional personal deployment. Set ORIGIN, TW_URL and FINNHUB_KEY (secret).
+// Optional personal deployment. Set ORIGIN, TW_URL and FUGLE_KEY (secret).
 export default {
   async fetch(req, env) {
     const headers = {
@@ -13,9 +13,7 @@ export default {
       !Array.isArray(symbols) ||
       symbols.length > 100 ||
       symbols.some(
-        (s) =>
-          typeof s !== "string" ||
-          !/^([A-Z]{1,6}([.-][A-Z])?|\d{4,6}[A-Z]{0,2})$/.test(s),
+        (s) => typeof s !== "string" || !/^(\d{4,6}[A-Z]{0,2})$/.test(s),
       )
     )
       return new Response(null, { status: 400, headers });
@@ -80,41 +78,6 @@ export default {
         /* Never discard valid trades on daily fallback failure. */
       }
     }
-    const stocks = [...new Set(symbols.filter((s) => /^[A-Z]/.test(s)))];
-    if (stocks.length > 12) return new Response(null, { status: 429, headers });
-    await Promise.all(
-      stocks.map(async (s) => {
-        const cache = caches.default,
-          key = new Request(new URL("/quotes/" + s, req.url));
-        let r = await cache.match(key);
-        if (!r) {
-          const api = await fetch(
-            "https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(s),
-            { headers: { "X-Finnhub-Token": env.FINNHUB_KEY } },
-          );
-          if (!api.ok) return;
-          const q = await api.json();
-          if (!(q.c > 0 && q.t > 0)) return;
-          const data = {
-            s,
-            price: String(q.c),
-            prev: String(q.pc),
-            open: String(q.o),
-            high: String(q.h),
-            low: String(q.l),
-            at: new Date(q.t * 1000).toISOString(),
-            source: "Finnhub",
-            state: "未確認",
-            delay: "延遲未保證，快取 60 秒",
-          };
-          r = Response.json(data, {
-            headers: { "Cache-Control": "public, max-age=60" },
-          });
-          await cache.put(key, r.clone());
-        }
-        result.push(await r.json());
-      }),
-    );
     return Response.json(result, { headers });
   },
 };

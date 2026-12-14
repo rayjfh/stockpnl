@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { blank, type Entry, type Quote, entry } from "./model";
+import { isTaiwan, blank, type Entry, type Quote, entry } from "./model";
 import { encode } from "./ocr";
 import { save } from "./db";
 export type Form = {
@@ -28,6 +28,8 @@ export function Editor({
     try {
       const quotes: Quote[] = [];
       for (const e of rows) {
+        if (!isTaiwan(e.s))
+          throw Error("僅支援台股，請輸入數字開頭的股票或 ETF 代號。");
         if (!entry.safeParse(e).success)
           throw Error(
             "請確認代號、股數、價格與日期。台股股數須為整數，費稅請填非負數。",

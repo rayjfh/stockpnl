@@ -5,19 +5,20 @@ export const D = (s: Decimal.Value) => new Decimal(s);
 const id = z.string().min(1).max(64),
   num = z.string().regex(/^\d{1,15}(\.\d{1,10})?$/),
   signed = z.string().regex(/^-?\d+(\.\d+)?$/);
-export const symbol = z
+const legacySymbol = z
   .string()
   .regex(/^(?:\d{4,6}[A-Z]{0,2}|[A-Z]{1,6}([.-][A-Z])?)$/);
-export const day = (us = false, date = new Date()) =>
+export const day = (date = new Date()) =>
   new Intl.DateTimeFormat("sv-SE", {
-    timeZone: us ? "America/New_York" : "Asia/Taipei",
+    timeZone: "Asia/Taipei",
   }).format(date);
-export const us = (s: string) => /^[A-Z]/.test(s);
-export const entry = z
+export const symbol = z.string().regex(/^\d{4,6}[A-Z]{0,2}$/);
+export const isTaiwan = (s: string) => symbol.safeParse(s).success;
+export const backupEntry = z
   .object({
     id,
     p: id,
-    s: symbol,
+    s: legacySymbol,
     name: z.string().max(64),
     qty: num,
     cost: num,
@@ -32,11 +33,12 @@ export const entry = z
   .strict()
   .refine(
     (e) =>
-      (!e.date || e.date <= day(us(e.s))) &&
-      (us(e.s) || D(e.qty).isInteger()) &&
+      (!e.date || e.date <= day()) &&
+      (!isTaiwan(e.s) || D(e.qty).isInteger()) &&
       (e.side === "持股" || (e.date && D(e.qty).gt(0) && D(e.cost).gt(0))),
     "請確認交易日期、價格、數量（台股限整股數）",
   );
+export const entry = backupEntry.refine((e) => isTaiwan(e.s), "僅支援台股代號");
 export type Entry = z.infer<typeof entry>;
 export const blank = (p: string): Entry => ({
   id: crypto.randomUUID(),
@@ -53,9 +55,9 @@ export const blank = (p: string): Entry => ({
   broker: "",
   note: "",
 });
-export const quote = z
+export const backupQuote = z
   .object({
-    s: symbol,
+    s: legacySymbol,
     price: num.refine((x) => +x > 0),
     prev: num.optional(),
     open: num.optional(),
@@ -67,6 +69,7 @@ export const quote = z
     state: id,
   })
   .strict();
+export const quote = backupQuote.refine((q) => isTaiwan(q.s));
 export type Quote = z.infer<typeof quote>;
 export const snap = z
   .object({
@@ -94,7 +97,7 @@ export const screen = z
       .max(23000000),
   })
   .strict();
-export function position(a: Entry[], q?: Quote, date = day(us(a[0].s))) {
+export function position(a: Entry[], q?: Quote, date = day()) {
   const h = a.find((e) => e.side === "持股");
   let qty = D(h?.qty || 0),
     avg = D(h?.cost || 0),
@@ -143,7 +146,7 @@ export function position(a: Entry[], q?: Quote, date = day(us(a[0].s))) {
       : undefined;
   const today = value && prev ? value.sub(prev).add(cash) : undefined;
   if (q && !q.prev) estimate = true;
-  if (q && day(us(q.s), new Date(q.at)) !== date) estimate = true;
+  if (q && day(new Date(q.at)) !== date) estimate = true;
   return {
     s: a[0].s,
     name: h?.name || a.find((e) => e.name)?.name || a[0].s,

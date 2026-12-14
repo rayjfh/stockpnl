@@ -56,8 +56,12 @@ test("local OCR and persistence", async ({ page, context }) => {
 test("manual changes, backup, restore and delete", async ({ page }) => {
   await page.goto("./");
   await page.getByText("手動新增").click();
+  await expect(page.getByText("USD", { exact: true })).toHaveCount(0);
   await page.getByLabel("股票代號 *").fill("VOO");
-  await page.getByLabel("股數 *").fill("0.5");
+  await page.getByText("確認儲存").click();
+  await expect(page.getByText(/僅支援台股/)).toBeVisible();
+  await page.getByLabel("股票代號 *").fill("0050");
+  await page.getByLabel("股數 *").fill("50");
   await page.getByLabel("平均成本 *").fill("401");
   await page.getByLabel("手動現價").fill("410");
   await page.getByText("確認儲存").click();
@@ -65,9 +69,9 @@ test("manual changes, backup, restore and delete", async ({ page }) => {
   await expect(row).toHaveCount(1);
   await row.click();
   await page.getByText("編輯", { exact: true }).click();
-  await page.getByLabel("股數 *").fill("0.75");
+  await page.getByLabel("股數 *").fill("75");
   await page.getByText("確認儲存").click();
-  await expect(row).toContainText("0.75");
+  await expect(row).toContainText("75");
   await page.getByLabel("設定").click();
   const pending = page.waitForEvent("download");
   await page.getByText("JSON 備份").click();
@@ -79,7 +83,7 @@ test("manual changes, backup, restore and delete", async ({ page }) => {
   await expect(row).toHaveCount(0);
   await page.getByLabel("設定").click();
   await page.locator("dialog input[type=file]").setInputFiles(path);
-  await expect(row).toContainText("0.75");
+  await expect(row).toContainText("75");
 });
 test("PWA manifest, scope, installed worker and update check", async ({
   page,

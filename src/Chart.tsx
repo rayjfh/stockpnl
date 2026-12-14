@@ -7,7 +7,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 export type Point = { at: number; value: number };
-export function fakePoints(range: number, total: number, isUS: boolean) {
+export function fakePoints(range: number, total: number) {
   const anchors = [
     0.06, 0.24, 0.18, 0.35, 0.29, 0.36, 0.19, 0.14, 0.24, 0.21, 0.35, 0.39,
     0.58, 0.52, 0.66, 0.61, 0.78, 0.72, 0.62, 0.67, 0.54, 0.61, 0.69, 0.67,
@@ -28,8 +28,7 @@ export function fakePoints(range: number, total: number, isUS: boolean) {
       at: range
         ? Date.UTC(2025, 11, 31) -
           ((174 - i) * [0, 7, 30, 90, 365][range] * 86400000) / 174
-        : Date.UTC(2025, 11, 31, isUS ? 9 : 9, isUS ? 30 : 0) +
-          (i * (isUS ? 390 : 270) * 60000) / 174,
+        : Date.UTC(2025, 11, 31, 9, 0) + (i * 270 * 60000) / 174,
       value: v * total,
     };
   });

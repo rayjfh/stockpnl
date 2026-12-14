@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   D,
   entry,
+  backupEntry,
+  backupQuote,
   portfolio,
   history,
   snap,
@@ -128,10 +130,10 @@ const backup = z
   .object({
     version: z.literal(2),
     portfolios: portfolio.array().min(1),
-    holdings: entry.array(),
-    transactions: entry.array(),
+    holdings: backupEntry.array(),
+    transactions: backupEntry.array(),
     dailySnapshots: snap.array(),
-    priceCache: quote.array(),
+    priceCache: backupQuote.array(),
     screenshots: screen.array(),
     importHistory: history.array(),
   })

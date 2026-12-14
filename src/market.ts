@@ -1,4 +1,4 @@
-import { quote, us, type Quote } from "./model";
+import { quote, isTaiwan, type Quote } from "./model";
 export interface MarketDataProvider {
   fetch(symbols: string[]): Promise<Quote[]>;
 }
@@ -21,6 +21,7 @@ export function connect(url: string) {
 }
 export const market: MarketDataProvider = {
   async fetch(symbols) {
+    if (!symbols.every(isTaiwan)) throw Error("僅支援台股");
     const data: unknown[] = await (endpoint
       ? request(endpoint, { symbols })
       : request(import.meta.env.BASE_URL + "tw.json"));
@@ -37,18 +38,16 @@ export const market: MarketDataProvider = {
     });
   },
 };
-export function state(isUS: boolean) {
+export function state() {
   const time = new Date().toLocaleString("en-US", {
-    timeZone: isUS ? "America/New_York" : "Asia/Taipei",
+    timeZone: "Asia/Taipei",
     weekday: "short",
     hourCycle: "h23",
     hour: "2-digit",
     minute: "2-digit",
   });
   const t = time.slice(-5);
-  return !/Sat|Sun/.test(time) &&
-    t >= (isUS ? "09:30" : "09:00") &&
-    t < (isUS ? "16:00" : "13:30")
+  return !/Sat|Sun/.test(time) && t >= "09:00" && t < "13:30"
     ? "交易時段"
     : "休市時段";
 }
@@ -62,12 +61,9 @@ export const demo = [
   ["2454", "聯發科", "300", "1120", "1350", "1325"],
   ["2881", "富邦金", "3000", "78.5", "90.20", "91.40"],
   ["00878", "國泰永續高股息", "5000", "20", "22.6", "22.35"],
-  ["AAPL", "Apple", "12.5", "180", "227.3", "225"],
-  ["NVDA", "NVIDIA", "30", "130", "128", "131"],
-  ["VOO", "Vanguard S&P 500", "2.75", "460", "512", "509"],
 ];
-export function sample(isUS: boolean) {
-  const list = demo.filter(([s]) => us(s) === isUS);
+export function sample() {
+  const list = demo;
   return {
     entries: list.map(([s, name, qty, cost]) => ({
       s,

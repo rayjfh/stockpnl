@@ -35,7 +35,7 @@ import {
   day,
   rate,
   sum,
-  us,
+  isTaiwan,
   D,
   type Row,
   type Entry,
@@ -89,7 +89,6 @@ function Logo({ s }: { s: string }) {
 function App() {
   const [page, go] = useState(0),
     [dark, theme] = usePref("theme", "light"),
-    [unit, currency] = usePref("unit", "TWD"),
     [selected, choose] = usePref("portfolio", "main"),
     [seconds, change] = usePref("seconds", "30"),
     [sort, order] = usePref("sort", "預設排序");
@@ -121,16 +120,16 @@ function App() {
     days: await db.dailySnapshots.toArray(),
   }));
   const p = data?.ps.find((x) => x.id === selected) || data?.ps[0] || initial,
-    isUS = unit === "USD",
+    unit = "TWD",
     demo =
       !!data &&
       !data.a.length &&
       data.ps.length === 1 &&
       p.id === "main" &&
       pref("display", "sample") === "sample";
-  const actual = data?.a.filter((x) => x.p === p.id && us(x.s) === isUS) || [];
+  const actual = data?.a.filter((x) => x.p === p.id && isTaiwan(x.s)) || [];
   const { entries, quotes } = demo
-    ? sample(isUS)
+    ? sample()
     : { entries: actual, quotes: data?.q || [] };
   const rows = positions(entries, quotes),
     value = sum(rows, "value"),
@@ -139,9 +138,9 @@ function App() {
     prev = sum(rows, "prev"),
     invest = sum(rows, "invest");
   const symbols = [...new Set(actual.map((x) => x.s))].sort().join(",");
-  const date = day(isUS),
+  const date = day(),
     allDays = (data?.days || [])
-      .filter((x) => x.p === p.id && x.c === isUS)
+      .filter((x) => x.p === p.id && !x.c)
       .sort((a, b) => a.at - b.at);
   const daily = [
     ...new Map(allDays.map((x) => [x.date, x])).values(),
@@ -149,7 +148,7 @@ function App() {
   const points = useMemo(
     () =>
       demo
-        ? fakePoints(range, Number((range ? total : today) || 0), isUS)
+        ? fakePoints(range, Number((range ? total : today) || 0))
         : allDays
             .filter((x) =>
               range
@@ -160,13 +159,13 @@ function App() {
               at: Date.parse(
                 new Date(x.at)
                   .toLocaleString("sv-SE", {
-                    timeZone: isUS ? "America/New_York" : "Asia/Taipei",
+                    timeZone: "Asia/Taipei",
                   })
                   .replace(" ", "T") + "Z",
               ),
               value: Number(range ? x.total : x.today),
             })),
-    [data, range, isUS, demo, p.id, tick],
+    [data, range, demo, p.id, tick],
   );
   const adjustment = rows.some(
       (r) =>
@@ -226,16 +225,10 @@ function App() {
         return;
       }
 
-      if (isUS && !endpoint) {
-        batch.current = Date.now();
-        msg("美股尚未設定代理，請手動更新價格");
-        return;
-      }
-      const list =
-        direct && !isUS
-          ? await directQuotes(symbols.split(","))
-          : await market.fetch(symbols.split(","));
-      if (endpoint && !isUS && list.some((q) => q.delay.includes("盤後")))
+      const list = direct
+        ? await directQuotes(symbols.split(","))
+        : await market.fetch(symbols.split(","));
+      if (endpoint && list.some((q) => q.delay.includes("盤後")))
         msg("盤中報價不足，部分股票僅有盤後資料");
       batch.current = Date.now();
       await db.transaction("rw", db.priceCache, async () => {
@@ -301,14 +294,14 @@ function App() {
       expired ||
       missing ||
       !last ||
-      day(isUS, new Date(last)) !== date
+      day(new Date(last)) !== date
     )
       return;
     const at = Date.now();
     db.dailySnapshots.put({
       id: p.id + "-" + unit + "-" + Math.floor(at / 60000),
       p: p.id,
-      c: isUS,
+      c: false,
       date,
       at,
       value: value.toFixed(),
@@ -452,22 +445,6 @@ function App() {
       )}
     </div>
   );
-  const tabs = (
-    <div className="tabs">
-      {["TWD", "USD"].map((x) => (
-        <button
-          className={x === unit ? "active" : ""}
-          key={x}
-          onClick={() => {
-            currency(x);
-            find("");
-          }}
-        >
-          {x}
-        </button>
-      ))}
-    </div>
-  );
   const add = (
     <button className="outline" onClick={() => editor()}>
       <Plus size={17} />
@@ -564,7 +541,7 @@ function App() {
           {demo && <span className="badge">模擬資料</span>}
           <span>
             <i />
-            {isUS ? "美股" : "台股"} {demo ? "交易中" : state(isUS) + "（估）"}
+            台股 {demo ? "交易中" : state() + "（估）"}
           </span>
           <span>
             <Clock3 size={14} />
@@ -577,7 +554,7 @@ function App() {
                 .join(" / ")}
             </span>
           )}
-          {!demo && !isUS && !endpoint && !direct && (
+          {!demo && !endpoint && !direct && (
             <span>未連接盤中行情 · 設定可連接富果</span>
           )}
           {!demo && rows.some((r) => r.q?.source === "富果 Fugle") && (
@@ -598,8 +575,7 @@ function App() {
               秒
             </span>
           )}
-          {direct && !demo && !isUS && <span>富果直連已啟用</span>}
-          {page !== 0 && tabs}
+          {direct && !demo && <span>富果直連已啟用</span>}
         </div>
         {(!online ||
           (!demo &&
@@ -623,7 +599,7 @@ function App() {
                     {hidden ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
-                {tabs}
+                <small>新台幣 TWD</small>
               </div>
               <strong>{mask(fmt(value))}</strong>
               {[
@@ -974,9 +950,9 @@ function App() {
           {form && modal === "edit" && (
             <Editor
               form={form}
-              close={(s) => {
+              close={() => {
                 localStorage.setItem("display", "empty");
-                currency(us(s) ? "USD" : "TWD");
+
                 close();
               }}
             />

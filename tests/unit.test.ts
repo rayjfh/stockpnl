@@ -61,12 +61,13 @@ it("台股零股，無交易", () => {
   expect(r.unreal?.toFixed()).toBe("88.55");
   expect(r.estimate).toBe(false);
 });
-it("美股碎股計算無二進位尾差", () => {
-  const e = entry.parse({ ...h, s: "VOO", qty: "0.123456789", cost: "0.10" });
-  expect(position([e], { ...q, s: e.s, price: "0.30" }).total?.toFixed()).toBe(
-    "0.0246913578",
-  );
-  expect(entry.safeParse({ ...e, s: "0050" }).success).toBe(false);
+it("只接受台股整數股數並保留舊備份", async () => {
+  expect(entry.safeParse({ ...h, s: "VOO" }).success).toBe(false);
+  expect(entry.safeParse({ ...h, s: "0050", qty: "0.1" }).success).toBe(false);
+  const old = { ...(await dump()), holdings: [{ ...h, s: "VOO", qty: "0.5" }] };
+  await restore(old);
+  expect((await dump()).holdings).toEqual(old.holdings);
+  await expect(market.fetch(["VOO"])).rejects.toThrow("僅支援台股");
 });
 it("買賣按時間計，費稅只算一次", () => {
   const r = position([sell, h, buy], q, "2025-02-04");
@@ -136,7 +137,7 @@ it("繁中交易 parser、缺少欄位保留空白", () => {
     broker: "",
   });
   expect(
-    parse("代號 名稱 股數 成本\n0050 元大 11 10.5\nAAPL Apple 0.1 150", "main"),
+    parse("代號 名稱 股數 成本\n0050 元大 11 10.5\n2330 台積電 1 150", "main"),
   ).toHaveLength(2);
 });
 it("服務錯誤及過期", async () => {
@@ -165,5 +166,5 @@ it("庫存名稱校正僅套用於指定版型與唯一名稱", () => {
   });
   expect(inventoryName("示來")).toEqual({ name: "示來", s: "" });
   expect(inventoryName("FREE").s).toBe("");
-  expect(parse("Symbol: REE\nShares: 5\nCost: 2", "main")[0].s).toBe("REE");
+  expect(parse("Symbol: REE\nShares: 5\nCost: 2", "main")[0].s).toBe("");
 });

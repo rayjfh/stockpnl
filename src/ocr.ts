@@ -1,5 +1,5 @@
 import { inventory } from "./inventory";
-import { blank, type Entry } from "./model";
+import { isTaiwan, blank, type Entry } from "./model";
 export interface Parser {
   accept(text: string): boolean;
   parse(text: string, p: string): Entry[];
@@ -65,7 +65,8 @@ export function parse(raw: string, p: string) {
   for (const parser of parsers)
     if (parser.accept(t)) {
       const rows = parser.parse(t, p);
-      if (rows.length) return rows;
+      if (rows.length)
+        return rows.map((e) => (isTaiwan(e.s) ? e : { ...e, s: "" }));
     }
   return [blank(p)];
 }
