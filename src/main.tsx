@@ -1,3 +1,5 @@
+import { KeyPanel } from "./KeyPanel";
+import { resume, configured, directQuotes, QuoteError } from "./fugle";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -89,6 +91,12 @@ function App() {
     [selected, choose] = usePref("portfolio", "main"),
     [seconds, change] = usePref("seconds", "30"),
     [sort, order] = usePref("sort", "預設排序");
+  const [direct, setDirect] = useState(configured);
+  useEffect(() => {
+    const clear = () => setDirect(false);
+    window.addEventListener("stockpnl-disconnect", clear);
+    return () => window.removeEventListener("stockpnl-disconnect", clear);
+  }, []);
   const [modal, show] = useState(""),
     [form, edit] = useState<Form>(),
     [detail, view] = useState<Row>(),
@@ -221,7 +229,10 @@ function App() {
         msg("美股尚未設定代理，請手動更新價格");
         return;
       }
-      const list = await market.fetch(symbols.split(","));
+      const list =
+        direct && !isUS
+          ? await directQuotes(symbols.split(","))
+          : await market.fetch(symbols.split(","));
       if (endpoint && !isUS && list.some((q) => q.delay.includes("盤後")))
         msg("盤中報價不足，部分股票僅有盤後資料");
       batch.current = Date.now();
@@ -238,8 +249,12 @@ function App() {
       });
       if (list.length !== symbols.split(",").length)
         msg("部分代號無行情，保留快取或手動價");
-    } catch {
-      msg("行情讀取失敗或逾時，快取可能已過期");
+    } catch (e) {
+      msg(
+        e instanceof QuoteError
+          ? e.message
+          : "行情讀取失敗或逾時，快取可能已過期",
+      );
     } finally {
       lock.current = false;
       spin(false);
@@ -268,12 +283,13 @@ function App() {
       const timer = setInterval(() => {
         if (!document.hidden) {
           clock(Date.now());
-          if (endpoint || Date.now() - batch.current >= 600000) refresh();
+          if (direct || endpoint || Date.now() - batch.current >= 600000)
+            refresh();
         }
       }, +seconds * 1000);
       return () => clearInterval(timer);
     }
-  }, [symbols, online, seconds, p.id, endpoint]);
+  }, [symbols, online, seconds, p.id, endpoint, direct]);
   useEffect(() => {
     if (
       demo ||
@@ -537,8 +553,8 @@ function App() {
                 .join(" / ")}
             </span>
           )}
-          {!demo && !isUS && !endpoint && (
-            <span>未連接盤中行情 · 僅盤後或手動價</span>
+          {!demo && !isUS && !endpoint && !direct && (
+            <span>未連接盤中行情 · 設定可連接富果</span>
           )}
           {!demo && rows.some((r) => r.q?.source === "富果 Fugle") && (
             <span>
@@ -558,6 +574,7 @@ function App() {
               秒
             </span>
           )}
+          {direct && !demo && !isUS && <span>富果直連已啟用</span>}
           {page !== 0 && tabs}
         </div>
         {(!online ||
@@ -800,8 +817,9 @@ function App() {
           )}
           {modal === "settings" && (
             <>
+              <KeyPanel changed={() => setDirect(configured())} />
               <Settings seconds={seconds} change={change} />
-              <h3>台股盤中報價</h3>
+              <h3>選用代理設定（富果直連免填）</h3>
               <p>
                 連接自有富果 Worker 後僅傳股票代號。此處不要填 API
                 金鑰。本次連線在重整後重設。
@@ -953,6 +971,6 @@ function App() {
     </div>
   );
 }
-init()
+Promise.all([init(), resume()])
   .then(() => createRoot(document.getElementById("root")!).render(<App />))
   .catch(() => alert("無法開啟本機資料庫，請確認瀏覽器儲存權限"));

@@ -35,7 +35,7 @@ BASE_PATH=/stockpnl/ npx vite preview
 - 預設 30 秒檢查，盤後整批檔最短自動下載間隔 10 分鐘，手動更新可立即重抓。日行情逾 24 小時、其餘行情逾 5 分鐘提示過期。時間表僅估算平日一般交易時段，不辨識假日、提早收市、熔斷與盤前盤後。美股與台股按各市場當地日期計算，畫面報價時間以裝置時區顯示。
 - 美股預設手動。選用 [Finnhub Quote](https://finnhub.io/docs/api/quote) 的個人 Worker，可取得美股報價與來源時間。依[方案頁](https://finnhub.io/pricing)免費方案為個人使用，每分鐘 60 次，官方不建議持續高頻輪詢。Worker 每次最多 12 檔美股，快取 60 秒，建議頻率 60 秒以上或手動，無交易所完整即時性保證。未使用 [Alpha Vantage](https://www.alphavantage.co/premium)，其一般免費用量 25 次／日不宜盤中輪詢。
 - 選用 Worker 時，在個人 Cloudflare Worker 部署 scripts/worker.js，設定 ORIGIN 為 Pages 原點（無路徑與尾斜線），TW_URL 為已發布的完整 tw.json 網址，FINNHUB_KEY 僅設在 Worker Secret。GitHub Repository Variables 的 VITE_QUOTE_WORKER 設為 HTTPS workers.dev 完整網址，重新建置。只送 POST JSON 的 symbols 字串陣列，無股數、成本、相片或交易。行情商會知道被查代號，Worker 會接觸來源 IP。請關閉請求記錄並自行配置存取控制和速率限制。Origin 檢查不等同身分驗證，請勿將個人授權服務開放給他人。沒有代建服務或註冊帳號。
-- 未設定代理時不送出代號。MarketDataProvider 可另接已授權的盤中來源，傳回 Quote 陣列，價格為十進位字串，at 為 UTC ISO 時間，delay 明示延遲。自訂網域需同步收窄或調整 index.html 的 connect-src。
+- 未設定代理且未啟用富果直連時不送出代號。MarketDataProvider 可另接已授權的盤中來源，傳回 Quote 陣列，價格為十進位字串，at 為 UTC ISO 時間，delay 明示延遲。自訂網域需同步收窄或調整 index.html 的 connect-src。
 
 ## 隱私
 
@@ -73,3 +73,9 @@ TradingView Lightweight Charts™ Copyright © TradingView, Inc. [TradingView](h
 
 ### GitHub Actions 選用 Worker 部署
 在 Settings → Secrets and variables → Actions 設定 Secrets 的 CLOUDFLARE_API_TOKEN（限指定帳戶的 Worker 編輯權限）、CLOUDFLARE_ACCOUNT_ID 和 FUGLE_KEY。Variables 的 WORKER_ORIGIN 填網站 HTTPS 原點，無子路徑及尾斜線。未設定此變數時跳過部署。首次手動執行 StockPnL Worker，之後 main 更新代理程式時會自動部署。將 Worker 的 HTTPS URL 填入 VITE_QUOTE_WORKER 變數再執行 Pages。私人倉庫的 Pages 依帳戶方案而定。
+
+## 一組富果金鑰直連
+
+設定 → 富果 API Key → 勾選「在此裝置記住金鑰」→ 驗證並連接富果。預設每 30 秒在前景查詢目前組合的台股，每次每檔一次請求，驗證用 2330。依授權方案調整間隔。使用最近成交時間，休市或無新成交不會製造新價格。示範帳本不查價。免設 GitHub Secrets 或 Cloudflare，啟用時台股優先使用直連。不要把金鑰提交至 Git 或寫入 VITE 變數。
+
+預設只存在分頁記憶體。勾選記住後，瀏覽器會在獨立的 StockPnLDevice IndexedDB 存放 AES-GCM 密文和不可匯出的 CryptoKey，重開自動解密。備份與 CSV 不包含金鑰。相同 origin（含此 GitHub Pages 網域的其他專案）執行的程式仍能使用 CryptoKey，因此只在可信的私人環境啟用。設定中可中斷並清除，清除全部資料時也會移除。瀏覽器清除網站資料、換裝置或切換至隔離的 PWA 儲存區可能需重新輸入。富果會收到金鑰和查詢代號，不傳持股數量、成本或圖片。

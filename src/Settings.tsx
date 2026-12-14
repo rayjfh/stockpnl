@@ -1,3 +1,4 @@
+import { disconnect, configured } from "./fugle";
 import { useEffect, useState } from "react";
 import { db, dump, restore, reset } from "./db";
 import { endpoint } from "./market";
@@ -66,9 +67,11 @@ export function Settings({
         </select>
       </label>
       <p>
-        {endpoint
-          ? "已設定行情代理，只傳股票代號。"
-          : "台股使用全市場盤後檔，美股請手動輸入現價或設定代理。"}{" "}
+        {configured()
+          ? "台股使用富果直連，每檔每次更新使用一次配額。"
+          : endpoint
+            ? "已設定行情代理，只傳股票代號。"
+            : "台股使用全市場盤後檔，美股請手動輸入現價或設定代理。"}{" "}
         更新頻率不代表行情即時性。時段依交易所平日時間估算，未扣假日。手動價與盤後價皆非即時。
       </p>
       <h3>裝置儲存空間</h3>
@@ -138,6 +141,7 @@ export function Settings({
             confirm("確定清除所有投資組合、交易和截圖？") &&
             confirm("此操作無法復原，確認永久刪除？")
           ) {
+            await disconnect();
             await reset();
             localStorage.removeItem("portfolio");
             location.reload();

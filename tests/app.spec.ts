@@ -188,13 +188,11 @@ test("深色庫存雙行分欄", async ({ page }) => {
 test("TSV 人工確認後連接盤中報價並重算", async ({ page }) => {
   await page.goto("./");
   await page.getByLabel("匯入截圖").click();
-  await page
-    .locator('input[accept=".tsv"]')
-    .setInputFiles({
-      name: "test.tsv",
-      mimeType: "text/tab-separated-values",
-      buffer: Buffer.from("2330\t台積電\t321\t80.25\t79.25\t-321"),
-    });
+  await page.locator('input[accept=".tsv"]').setInputFiles({
+    name: "test.tsv",
+    mimeType: "text/tab-separated-values",
+    buffer: Buffer.from("2330\t台積電\t321\t80.25\t79.25\t-321"),
+  });
   await page.getByText("確認儲存").click();
   await expect(page.locator(".row")).toHaveCount(1);
   const sent: string[] = [];
@@ -223,4 +221,77 @@ test("TSV 人工確認後連接盤中報價並重算", async ({ page }) => {
   await expect(page.locator(".row")).toContainText("82.25");
   await expect(page.locator(".row")).toContainText("+642");
   expect(sent).toContain('{"symbols":["2330"]}');
+});
+test("富果金鑰只送往官方，重整後清除", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route("https://api.fugle.tw/**", async (r) => {
+    const req = r.request();
+    calls.push(req.url());
+    expect(req.headers()["x-api-key"]).toBe("test-only-fake");
+    expect(req.postData()).toBeNull();
+    await r.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: {
+        symbol: "2330",
+        previousClose: 100,
+        lastTrade: { price: 105, time: Date.now() * 1000 },
+      },
+    });
+  });
+  await page.goto("./");
+  await page.getByLabel("設定").click();
+  await page.getByLabel("富果 API Key").fill("test-only-fake");
+  await page.getByText("驗證並連接富果").click();
+  await expect(page.getByText(/驗證成功/)).toBeVisible();
+  expect(calls).toEqual([
+    "https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/2330",
+  ]);
+  expect(
+    await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
+  ).not.toContain("test-only-fake");
+  await page.reload();
+  await page.getByLabel("設定").click();
+  await expect(page.getByLabel("富果 API Key")).toHaveValue("");
+});
+test("記住金鑰，重開自動查價、30秒更新、清除", async ({ page, context }) => {
+  let count = 0;
+  await context.route("https://api.fugle.tw/**", async (r) => {
+    expect(r.request().headers()["x-api-key"]).toBe("fake-local");
+    await r.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: {
+        symbol: "2330",
+        previousClose: 100,
+        lastTrade: { price: 101 + count++, time: (Date.now() + count) * 1000 },
+      },
+    });
+  });
+  await page.goto("./");
+  await page.getByText("手動新增").click();
+  await page.getByLabel("股票代號 *").fill("2330");
+  await page.getByLabel("股數 *").fill("20");
+  await page.getByLabel("平均成本 *").fill("90");
+  await page.getByText("確認儲存").click();
+  await expect(page.locator(".row")).toHaveCount(1);
+  await page.getByLabel("設定").click();
+  await page.getByLabel("富果 API Key").fill("fake-local");
+  await page.getByLabel("在此裝置記住金鑰").check();
+  await page.getByText("驗證並連接富果").click();
+  await expect(page.getByText(/驗證成功/)).toBeVisible();
+  await page.getByLabel("關閉").click();
+  await expect(page.locator(".row")).toContainText("102.00");
+  await page.close();
+  const next = await context.newPage();
+  await next.clock.install();
+  await next.goto("./");
+  await expect(next.locator(".row")).toContainText("103.00");
+  await next.clock.fastForward(30000);
+  await expect(next.locator(".row")).toContainText("104.00");
+  await next.getByLabel("設定").click();
+  await next.getByText("中斷富果並清除金鑰").click();
+  await expect(next.getByText(/已清除金鑰/)).toBeVisible();
+  await next.reload();
+  await next.getByLabel("設定").click();
+  await expect(next.getByLabel("富果 API Key")).toHaveValue("");
+  expect(count).toBe(4);
 });
