@@ -1,3 +1,5 @@
+import { Allocation } from "./Allocation";
+import { Check, MoveHorizontal } from "lucide-react";
 import { KeyPanel } from "./KeyPanel";
 import { resume, configured, directQuotes, QuoteError } from "./fugle";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -369,6 +371,22 @@ function App() {
     dialog.showModal();
     return () => dialog.close();
   }, [modal]);
+  const picker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!picker.current?.contains(e.target as Node)) toggle(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") toggle(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
   if (!data) return <p>載入中…</p>;
   const visible = rows
     .filter((r) => r.qty.gt(0) || page === 1)
@@ -380,10 +398,14 @@ function App() {
     visible.sort((a, b) => Number(b[key] || 0) - Number(a[key] || 0));
   }
   const portfolioMenu = (
-    <div className="relative">
-      <button className="portfolio" onClick={() => toggle(!open)}>
+    <div className="relative" ref={picker}>
+      <button
+        aria-expanded={open}
+        className="portfolio"
+        onClick={() => toggle(!open)}
+      >
         <Layers size={16} />
-        {p.name}
+        <span>{p.name}</span>
         <ChevronDown size={14} />
       </button>
       {open && (
@@ -391,13 +413,15 @@ function App() {
           {data.ps.map((x) => (
             <button
               key={x.id}
+              aria-pressed={x.id === p.id}
               onClick={() => {
                 choose(x.id);
                 toggle(false);
                 find("");
               }}
             >
-              {x.name}
+              <span>{x.name}</span>
+              {x.id === p.id && <Check size={16} />}
             </button>
           ))}
           <button
@@ -639,6 +663,15 @@ function App() {
             </div>
           </section>
         )}
+        {page === 1 && !hidden && (
+          <Allocation
+            key={p.id + unit}
+            rows={rows}
+            total={fmt(value)}
+            profit={fmt(today, true)}
+            unit={unit}
+          />
+        )}
         {page <= 1 && (
           <section className="card holdings">
             <div className="tools">
@@ -670,17 +703,32 @@ function App() {
               </label>
               {add}
             </div>
-            <div className="ledger">
+            {page === 1 && (
+              <div className="swipe">
+                <MoveHorizontal size={16} />
+                左右滑動查看更多欄位
+              </div>
+            )}
+            <div
+              key={page + unit + p.id}
+              className={page === 1 ? "ledger wide" : "ledger"}
+              role="region"
+              aria-label="持股明細"
+              tabIndex={page === 1 ? 0 : undefined}
+            >
               <div className="tr th">
                 {[
                   "股票名稱",
                   "持有股數",
                   "平均成本",
                   "目前股價",
-                  demo ? "日內走勢" : "昨日收盤",
+                  demo && page === 0 ? "日內走勢" : "昨日收盤",
                   "今日損益",
                   "累計損益",
                   "持股市值",
+                  ...(page === 1
+                    ? ["持股成本", "未實現損益", "已實現損益"]
+                    : []),
                   "",
                 ].map((x) => (
                   <span key={x}>{x}</span>
@@ -720,10 +768,12 @@ function App() {
                       </small>
                     </span>
                     <span>
-                      {demo ? (
+                      {demo && page === 0 ? (
                         <Spark i={i} down={!!r.today?.lt(0)} />
+                      ) : r.q?.prev ? (
+                        fmt(D(r.q.prev), false, 2)
                       ) : (
-                        r.q?.prev || "—"
+                        "—"
                       )}
                     </span>
                     <span className={color(r.today)}>
@@ -734,7 +784,29 @@ function App() {
                       {mask(fmt(r.total, true))}
                       <small>{mask(pct(rate(r.total, r.invest)))}</small>
                     </span>
-                    <span>{mask(fmt(r.value))}</span>
+                    <span>
+                      {mask(fmt(r.value))}
+                      {page === 1 && (
+                        <small className="quickQty">
+                          {mask(
+                            Number(r.qty).toLocaleString("en-US", {
+                              maximumFractionDigits: 10,
+                            }) + " 股",
+                          )}
+                        </small>
+                      )}
+                    </span>
+                    {page === 1 && (
+                      <>
+                        <span>{mask(fmt(r.avg.mul(r.qty)))}</span>
+                        <span className={color(r.unreal)}>
+                          {mask(fmt(r.unreal, true))}
+                        </span>
+                        <span className={color(r.real)}>
+                          {mask(fmt(r.real, true))}
+                        </span>
+                      </>
+                    )}
                     <ChevronRight size={16} />
                   </button>
                 );

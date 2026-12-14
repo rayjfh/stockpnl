@@ -75,6 +75,13 @@ export function Editor({
           <p className="warn">
             黃色為缺漏或待核對欄位。方向不明時先列為持股，請對照原圖確認。
           </p>
+          {form.texts
+            .filter((t) => t.startsWith("名稱修正，請核對："))
+            .map((t, i) => (
+              <p className="warn" key={i}>
+                {t}
+              </p>
+            ))}
           <details>
             <summary>辨識原文與整張信心值</summary>
             <pre>{form.texts.join("\n")}</pre>

@@ -9,6 +9,16 @@ export function lookup(name: string) {
   );
   return matches.length === 1 ? matches[0][0] : "";
 }
+// Only apply visual substitutions inside a detected Taiwanese inventory grid.
+// Never rewrite an American ticker entered in another form.
+export function inventoryName(raw: string) {
+  const text = clean(raw);
+  const candidate = /^REE$/i.test(text)
+    ? "大魯閣"
+    : text.replaceAll("示來", "未來");
+  const s = lookup(candidate);
+  return { name: s ? candidate : text, s };
+}
 // Dark inventory view. Detect the blue header, then measure horizontal text bands
 // in the price column. Pair each price with the cost directly beneath it.
 export async function inventory(
@@ -94,9 +104,7 @@ export async function inventory(
         const s = (await cell(l, r, cy, 0.064)).replaceAll(",", "");
         return pattern.test(s) ? s : "";
       };
-      const name = labels[i],
-        id = lookup(name),
-        e = { ...blank(p), name, s: id };
+      const e = { ...blank(p), ...inventoryName(labels[i]) };
       const money = /^\d+\.\d{2,4}$/;
       prices[e.id] = await num(0.308, 0.482, y, money);
       e.cost = await num(0.308, 0.482, bands[bands.indexOf(y) + 1], money);
@@ -104,7 +112,7 @@ export async function inventory(
       e.broker = await num(0.716, 0.933, y, /^-?\d+$/);
       rows.push(e);
     }
-    return { rows, prices };
+    return { rows, prices, labels };
   } finally {
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.SINGLE_BLOCK,

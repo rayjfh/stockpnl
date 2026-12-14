@@ -295,3 +295,37 @@ test("記住金鑰，重開自動查價、30秒更新、清除", async ({ page, 
   await expect(next.getByLabel("富果 API Key")).toHaveValue("");
   expect(count).toBe(4);
 });
+for (const width of [375, 820, 1440])
+  test("持股滑動與組合選擇 " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("./");
+    await page.getByText("我的持股", { exact: true }).click();
+    const table = page.locator(".wide");
+    await page.locator(".weights button").first().click();
+    await expect(page.locator(".allocation-ring b")).toContainText("%");
+    await page.locator(".weights button").first().click();
+    await expect(table).toBeVisible();
+    await page.screenshot({ path: info.outputPath("holdings.png") });
+    const first = table.locator(".stock").first();
+    const x = (await first.boundingBox())!.x;
+    const offset = await table.evaluate((t) => {
+      t.scrollLeft = t.scrollWidth;
+      return t.scrollLeft;
+    });
+    if (width < 1000) expect(offset).toBeGreaterThan(0);
+    expect((await first.boundingBox())!.x).toBeCloseTo(x);
+    for (const label of ["持股市值", "持有股數", "已實現損益"])
+      await expect(table.getByText(label, { exact: true })).toBeVisible();
+    await page.locator(".portfolio").click();
+    const option = page.getByText("新增投資組合", { exact: true });
+    expect(
+      await option.evaluate((b) => parseFloat(getComputedStyle(b).fontSize)),
+    ).toBeGreaterThan(10);
+    await expect(option).toBeInViewport();
+    await page.screenshot({ path: info.outputPath("picker.png") });
+    await page.keyboard.press("Escape");
+    await expect(option).toBeHidden();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  });

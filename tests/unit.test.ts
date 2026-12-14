@@ -156,3 +156,14 @@ it("逾時中止", async () => {
     request("https://example.invalid", undefined, 10),
   ).rejects.toMatchObject({ name: "TimeoutError" });
 });
+import { inventoryName } from "../src/inventory";
+it("庫存名稱校正僅套用於指定版型與唯一名稱", () => {
+  expect(inventoryName("R E E")).toEqual({ name: "大魯閣", s: "1432" });
+  expect(inventoryName("主動復華示來\n50")).toEqual({
+    name: "主動復華未來50",
+    s: "00991A",
+  });
+  expect(inventoryName("示來")).toEqual({ name: "示來", s: "" });
+  expect(inventoryName("FREE").s).toBe("");
+  expect(parse("Symbol: REE\nShares: 5\nCost: 2", "main")[0].s).toBe("REE");
+});

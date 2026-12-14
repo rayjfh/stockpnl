@@ -117,6 +117,20 @@ export async function read(
       const found = await inventory(c, worker, p);
       if (found) {
         rows.push(...found.rows);
+        found.rows.forEach((e, i) => {
+          if (e.name !== found.labels[i]) {
+            uncertain.push(e.name);
+            texts.push(
+              "名稱修正，請核對：" +
+                found.labels[i] +
+                " → " +
+                e.name +
+                "（" +
+                e.s +
+                "）",
+            );
+          }
+        });
         Object.assign(prices, found.prices);
         texts.push(
           "雙行庫存 · 代號由名稱比對，請核對市價、股數及均價。" +
