@@ -26,7 +26,7 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 10000000,
-        globPatterns: ["**/*.{js,css,html,png,webmanifest,gz}"],
+        globPatterns: ["indices.json", "**/*.{js,css,html,png,webmanifest,gz}"],
       },
     }),
   ],

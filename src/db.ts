@@ -23,7 +23,16 @@ export const schema = {
   importHistory: "id,p",
   screenshots: "id,p",
 };
+const indexLevel = z
+  .object({
+    id: z.string().min(1).max(180),
+    price: z.number().positive().max(1e10),
+    prev: z.number().positive().max(1e10).optional(),
+    at: z.iso.datetime(),
+  })
+  .strict();
 export class Database extends Dexie {
+  indexLevels!: Table<z.infer<typeof indexLevel>, string>;
   portfolios!: Table<z.infer<typeof portfolio>, string>;
   holdings!: Table<Entry, string>;
   transactions!: Table<Entry, string>;
@@ -44,6 +53,7 @@ export class Database extends Dexie {
             t.note ??= "";
           }),
       );
+    this.version(3).stores({ indexLevels: "id" });
   }
 }
 export const db = new Database();
@@ -128,7 +138,8 @@ export async function remove(e: Entry) {
 }
 const backup = z
   .object({
-    version: z.literal(2),
+    version: z.union([z.literal(2), z.literal(3)]),
+    indexLevels: indexLevel.array().default([]),
     portfolios: portfolio.array().min(1),
     holdings: backupEntry.array(),
     transactions: backupEntry.array(),
@@ -141,7 +152,7 @@ const backup = z
 export function dump() {
   return db.transaction("r", db.tables, async () =>
     Object.fromEntries([
-      ["version", 2],
+      ["version", 3],
       ...(await Promise.all(
         db.tables.map(async (t) => [t.name, await t.toArray()]),
       )),
@@ -159,7 +170,7 @@ export async function restore(data: unknown) {
   validate([...b.holdings, ...b.transactions]);
   await db.transaction("rw", db.tables, async () => {
     for (const t of db.tables) {
-      const rows = b[t.name as keyof typeof schema];
+      const rows = b[t.name as keyof typeof schema | "indexLevels"];
       for (const row of rows)
         if ("p" in row && !ids.has(row.p)) throw Error("組合遺失");
       await t.clear();

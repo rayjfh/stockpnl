@@ -16,11 +16,17 @@ jobs:
         with:
           node-version: 24
       - run: npm ci && npm test
+      - name: Check optional quote provider
+        id: provider
+        env:
+          KEY: ${{ secrets.FUGLE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo 'secret=FUGLE_KEY' >> "$GITHUB_OUTPUT"; fi
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy scripts/worker.js --name stockpnl-api --compatibility-date 2025-09-01 --keep-vars --var ORIGIN:${{ vars.WORKER_ORIGIN }}
-          secrets: FUGLE_KEY
+          secrets: ${{ steps.provider.outputs.secret }}
         env:
           FUGLE_KEY: ${{ secrets.FUGLE_KEY }}

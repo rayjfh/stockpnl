@@ -9,3 +9,4 @@ test-results
 *.csv
 *.tsv
 preview-root
+public/indices.json

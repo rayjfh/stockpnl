@@ -22,9 +22,32 @@ export function connect(url: string) {
 export const market: MarketDataProvider = {
   async fetch(symbols) {
     if (!symbols.every(isTaiwan)) throw Error("僅支援台股");
-    const data: unknown[] = await (endpoint
-      ? request(endpoint, { symbols })
-      : request(import.meta.env.BASE_URL + "tw.json"));
+    const data: unknown[] = [];
+    if (endpoint) {
+      for (let i = 0; i < symbols.length; i += 15) {
+        try {
+          const batch = await request(endpoint, {
+            symbols: symbols.slice(i, i + 15),
+          });
+          if (Array.isArray(batch)) data.push(...batch);
+        } catch {
+          break;
+        }
+      }
+    }
+    if (!endpoint || data.length < symbols.length) {
+      try {
+        const daily = await request(import.meta.env.BASE_URL + "tw.json");
+        for (const item of daily)
+          if (
+            symbols.includes(item.s) &&
+            !data.some((v) => quote.safeParse(v).data?.s === item.s)
+          )
+            data.push(item);
+      } catch (error) {
+        if (!data.length) throw error;
+      }
+    }
     return data.flatMap((v) => {
       if (
         !v ||

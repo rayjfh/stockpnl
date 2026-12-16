@@ -168,3 +168,17 @@ it("庫存名稱校正僅套用於指定版型與唯一名稱", () => {
   expect(inventoryName("FREE").s).toBe("");
   expect(parse("Symbol: REE\nShares: 5\nCost: 2", "main")[0].s).toBe("");
 });
+it("v2 升級後可儲存手動指數，原庫存不變", async () => {
+  const old = new Dexie("levelMigration");
+  old.version(2).stores(schema);
+  await old.table("holdings").put(h);
+  old.close();
+  const next = new Database("levelMigration");
+  await next.indexLevels.put({
+    id: "TX",
+    price: 123,
+    at: new Date().toISOString(),
+  });
+  expect(await next.holdings.get(h.id)).toEqual(h);
+  await next.delete();
+});

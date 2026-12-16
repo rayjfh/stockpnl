@@ -29,6 +29,7 @@ jobs:
         id: pages
         with:
           enablement: true
+      - run: node scripts/indices.mjs
       - run: node scripts/taiwan.mjs
         continue-on-error: true
       - run: npm run build

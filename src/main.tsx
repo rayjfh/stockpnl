@@ -1,3 +1,4 @@
+import { Indices } from "./Indices";
 import { Allocation } from "./Allocation";
 import { Check, MoveHorizontal } from "lucide-react";
 import { KeyPanel } from "./KeyPanel";
@@ -7,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
   Wallet,
-  ArrowLeftRight,
+  Activity,
   ChartNoAxesCombined,
   Moon,
   Sun,
@@ -47,8 +48,8 @@ import { Editor, type Form } from "./Editor";
 import { Settings } from "./Settings";
 import { read } from "./ocr";
 import "./style.css";
-const nav = ["投資總覽", "我的持股", "交易紀錄", "損益歷史"];
-const icons = [LayoutDashboard, Wallet, ArrowLeftRight, ChartNoAxesCombined];
+const nav = ["投資總覽", "我的持股", "市場指數", "損益歷史"];
+const icons = [LayoutDashboard, Wallet, Activity, ChartNoAxesCombined];
 function pref(k: string, d: string) {
   return localStorage.getItem(k) || d;
 }
@@ -332,6 +333,11 @@ function App() {
     show("loading");
     try {
       const result = await read(list, p.id, progress);
+      if (result.rows.some((e) => e.side !== "持股")) {
+        alert("偵測到買賣資料，請改用庫存截圖。");
+        close();
+        return;
+      }
       edit({ ...result, files: list });
       show("edit");
     } catch (e) {
@@ -522,79 +528,91 @@ function App() {
         <div className="heading">
           <div className="flex items-center gap-4">
             <h1>{nav[page]}</h1>
-            {portfolioMenu}
+            {page !== 2 && portfolioMenu}
           </div>
-          <div className="flex gap-3">
-            <button
-              aria-label="更新行情"
-              className="outline refresh"
-              onClick={() => refresh()}
-              disabled={!online || busy}
-            >
-              <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
-              更新行情
-            </button>
-            <button
-              aria-label="匯入截圖"
-              className="primary"
-              onClick={() => show("upload")}
-            >
-              <ImagePlus size={18} />
-              匯入截圖
-            </button>
-          </div>
+          {page !== 2 && (
+            <div className="flex gap-3">
+              <button
+                aria-label="更新行情"
+                className="outline refresh"
+                onClick={() => refresh()}
+                disabled={!online || busy}
+              >
+                <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
+                更新行情
+              </button>
+              <button
+                aria-label="匯入截圖"
+                className="primary"
+                onClick={() => show("upload")}
+              >
+                <ImagePlus size={18} />
+                匯入截圖
+              </button>
+            </div>
+          )}
         </div>
-        <div className="status">
-          {demo && <span className="badge">模擬資料</span>}
-          <span>
-            <i />
-            台股 {demo ? "交易中" : state() + "（估）"}
-          </span>
-          <span>
-            <Clock3 size={14} />
-            {demo ? "13:30:00" : last ? dt(last) : "尚無行情"} 更新
-          </span>
-          {!demo && (
-            <span>
-              {[...new Set(rows.map((r) => r.q?.delay))]
-                .filter(Boolean)
-                .join(" / ")}
-            </span>
-          )}
-          {!demo && !endpoint && !direct && (
-            <span>未連接盤中行情 · 設定可連接富果</span>
-          )}
-          {!demo && rows.some((r) => r.q?.source === "富果 Fugle") && (
-            <span>
-              富果 · 最舊成交距今{" "}
-              {Math.max(
-                0,
-                Math.floor(
-                  (tick -
-                    Math.min(
-                      ...rows
-                        .filter((r) => r.q?.source === "富果 Fugle")
-                        .map((r) => Date.parse(r.q!.at)),
-                    )) /
-                    1000,
-                ),
-              )}{" "}
-              秒
-            </span>
-          )}
-          {direct && !demo && <span>富果直連已啟用</span>}
-        </div>
-        {(!online ||
-          (!demo &&
-            (expired || missing || estimated || message || adjustment))) && (
-          <p className="warn">
-            {!online
-              ? "離線 · 行情已過期，已暫停更新"
-              : message || (expired ? "行情已過期" : "")}{" "}
-            {missing ? "行情不足，請補現價。" : ""}{" "}
-            {adjustment ? "請檢查除權息或分割，可編輯持股和手動昨收修正。" : ""}{" "}
-            {estimated ? "損益為估算，請核對基準日、交易及特殊事件。" : ""}
-          </p>
+        {page !== 2 && (
+          <>
+            <div className="status">
+              {demo && <span className="badge">模擬資料</span>}
+              <span>
+                <i />
+                台股 {demo ? "交易中" : state() + "（估）"}
+              </span>
+              <span>
+                <Clock3 size={14} />
+                {demo ? "13:30:00" : last ? dt(last) : "尚無行情"} 更新
+              </span>
+              {!demo && (
+                <span>
+                  {[...new Set(rows.map((r) => r.q?.delay))]
+                    .filter(Boolean)
+                    .join(" / ")}
+                </span>
+              )}
+              {!demo && !endpoint && !direct && (
+                <span>未連接盤中行情 · 設定可連接富果</span>
+              )}
+              {!demo && rows.some((r) => r.q?.source === "富果 Fugle") && (
+                <span>
+                  富果 · 最舊成交距今{" "}
+                  {Math.max(
+                    0,
+                    Math.floor(
+                      (tick -
+                        Math.min(
+                          ...rows
+                            .filter((r) => r.q?.source === "富果 Fugle")
+                            .map((r) => Date.parse(r.q!.at)),
+                        )) /
+                        1000,
+                    ),
+                  )}{" "}
+                  秒
+                </span>
+              )}
+              {direct && !demo && <span>富果直連已啟用</span>}
+            </div>
+            {(!online ||
+              (!demo &&
+                (expired ||
+                  missing ||
+                  estimated ||
+                  message ||
+                  adjustment))) && (
+              <p className="warn">
+                {!online
+                  ? "離線 · 行情已過期，已暫停更新"
+                  : message || (expired ? "行情已過期" : "")}{" "}
+                {missing ? "行情不足，請補現價。" : ""}{" "}
+                {adjustment
+                  ? "請檢查除權息或分割，可編輯持股和手動昨收修正。"
+                  : ""}{" "}
+                {estimated ? "損益為估算，請核對基準日、交易及特殊事件。" : ""}
+              </p>
+            )}
+          </>
         )}
         {page === 0 && (
           <section className="card hero">
@@ -807,27 +825,7 @@ function App() {
             </div>
           </section>
         )}
-        {page === 2 && (
-          <section className="card panel">
-            <div className="flex justify-between">
-              <h2>買賣明細</h2>
-              {add}
-            </div>
-            {actual
-              .filter((e) => e.side !== "持股")
-              .map((e) => (
-                <article key={e.id}>
-                  <b>
-                    {e.s} · {e.side}
-                  </b>
-                  {e.date} {e.time}　{e.qty} 股 × {e.cost}　費 {e.fee || "—"} /
-                  稅 {e.tax || "—"}
-                  {actions(e)}
-                </article>
-              ))}
-            {!actual.some((e) => e.side !== "持股") && <p>尚無交易紀錄</p>}
-          </section>
-        )}
+        {page === 2 && <Indices />}
         {page === 3 && (
           <section className="card panel">
             <h2>每日損益</h2>
@@ -879,7 +877,7 @@ function App() {
               <Settings seconds={seconds} change={change} />
               <h3>選用代理設定（富果直連免填）</h3>
               <p>
-                連接自有富果 Worker 後僅傳股票代號。此處不要填 API
+                連接自有 MIS 或富果 Worker 後僅傳股票代號。此處不要填 API
                 金鑰。本次連線在重整後重設。
               </p>
               <form
@@ -1009,17 +1007,14 @@ function App() {
               )}
               {demo ? (
                 <p>模擬資料不會寫入帳本。</p>
-              ) : detail.h ? (
-                actions(detail.h)
               ) : (
-                <button
-                  onClick={() => {
-                    go(2);
-                    close();
-                  }}
-                >
-                  請至交易紀錄編輯
-                </button>
+                actual
+                  .filter((e) => e.s === detail.s)
+                  .map((e) => (
+                    <article key={e.id}>
+                      {e.side} {e.date} {actions(e)}
+                    </article>
+                  ))
               )}
               {add}
             </>

@@ -1,6 +1,6 @@
 # StockPnL 股票損益
 
-繁中、無登入、單機帳本。可輸入券商截圖、持股快照和交易。首次顯示隔離的模擬組合，不寫入持股。請先確認資料日期，盤後檔並非即時報價。沒有設定行情來源也能用手動現價和昨收記帳。
+繁中、無登入、單機帳本。可匯入券商庫存截圖與持股快照。首次顯示隔離的模擬組合，不寫入持股。請先確認資料日期，盤後檔並非即時報價。沒有設定行情來源也能用手動現價和昨收記帳。
 
 ## 安裝
 
@@ -9,10 +9,11 @@
 ```sh
 npm ci
 node scripts/taiwan.mjs
+node scripts/indices.mjs
 npm run dev
 ```
 
-第二行可略過。下載失敗時仍可使用本機功能。開啟終端列出的 localhost 地址。正式安裝與離線測試需 HTTPS 或 localhost，不支援直接雙擊 HTML。正式版建置使用以下命令。若在網站根目錄部署，省略 BASE_PATH。
+兩個行情腳本可略過。下載失敗時仍可使用本機功能。開啟終端列出的 localhost 地址。正式安裝與離線測試需 HTTPS 或 localhost，不支援直接雙擊 HTML。正式版建置使用以下命令。若在網站根目錄部署，省略 BASE_PATH。
 
 ```sh
 BASE_PATH=/stockpnl/ npm run build
@@ -22,10 +23,10 @@ BASE_PATH=/stockpnl/ npx vite preview
 ## 使用
 
 1. 從組合下拉選單新增帳本或關閉示範。手動新增或匯入第一筆資料也會退出示範。僅支援台股，股數請輸入整數，ETF 支援字母尾碼。舊版海外紀錄保留於本機及 JSON 備份，不顯示或計入損益。
-2. 按匯入截圖，可多選相簿、拖放或直接貼上。每張最多 16 MB。確認畫面展開原文，逐欄核對日期、買賣方向、股數、成本和費稅，可增加或移除資料列。黃底提示缺漏、較低文字信心或高風險欄位，未標黃也需要核對。方向不明時表單以持股模式開啟。確認儲存前不寫入資料庫。可選擇保留原圖。
-3. 新增持股作為期初基準，或指定快照時間。未填時間的快照視為當日收盤，未填日期視為所有交易之前。匯入同代號快照會替換之前的快照，只套用快照時間之後的買賣。快照前的交易仍在明細，但績效從新基準重算。不要將已含當日交易的庫存當作期初。完整重算請輸入期初數量和所有後續交易。賣出不能超過庫存。
-4. 手動填現價及昨收，或等待來源回傳更新的價格。個股點開可看完整數字、更新價格、編輯或刪除快照。交易紀錄可改買賣。遇到分割或除權息，核對券商調整後的股數、成本及參考價，編輯快照並註記，再更新手動價格與昨收。特殊事件提醒採缺昨收、備註或價差超過 20% 的啟發式規則，無公司行動資料庫。
-5. 設定齒輪提供頻率、儲存狀態、原圖管理、JSON 備份與還原、CSV 匯出及雙重確認清除。JSON 包含所有七表，偏好留在裝置。CSV 僅含原始持股與交易，不能用來還原。換機、改網域、清除資料及更新前請先備份。
+2. 按匯入截圖，可多選相簿、拖放或直接貼上。每張最多 16 MB。確認畫面展開原文，逐欄核對日期、股數、成本和市價，可增加或移除資料列。黃底提示缺漏、較低文字信心或高風險欄位，未標黃也需要核對。偵測到逐筆買賣時會提示改用庫存截圖。確認儲存前不寫入資料庫。可選擇保留原圖。
+3. 新增持股作為期初基準，或指定快照時間。未填時間的快照視為當日收盤，未填日期視為所有交易之前。匯入同代號快照會替換之前的快照，只套用快照時間之後的買賣。快照前的交易仍在明細，但績效從新基準重算。不要將已含當日交易的庫存當作期初。只有庫存時，無法還原盤中買賣現金流，今日損益僅供估算。賣出不能超過庫存。
+4. 手動填現價及昨收，或等待來源回傳更新的價格。個股點開可看完整數字、更新價格、編輯或刪除快照。舊版買賣資料保留在個股詳細頁。遇到分割或除權息，核對券商調整後的股數、成本及參考價，編輯快照並註記，再更新手動價格與昨收。特殊事件提醒採缺昨收、備註或價差超過 20% 的啟發式規則，無公司行動資料庫。
+5. 設定齒輪提供頻率、儲存狀態、原圖管理、JSON 備份與還原、CSV 匯出及雙重確認清除。JSON v3 包含八表並可讀取 v2 備份，偏好留在裝置。CSV 僅含原始持股與交易，不能用來還原。換機、改網域、清除資料及更新前請先備份。
 6. iOS Safari 分享 → 加入主畫面。Android 或桌面 Chrome 可選擇安裝。首次連線等候 Service Worker 完成快取，之後可離線開啟及查看舊價，重新上線再更新。無背景報價。歷史記錄只在前景有可用同日新行情及完整市值時寫入，同分鐘會覆寫，沒有每日自動補歷史。修改過去資料不回寫舊觀測點。
 
 ## 行情、時間與授權
@@ -71,10 +72,26 @@ TradingView Lightweight Charts™ Copyright © TradingView, Inc. [TradingView](h
 - 使用 lastTrade.price 和微秒成交時間，略過試撮。顯示最近一筆成交而非串流逐筆報價，無新成交時時間不變。來源延遲依授權方案，另有輪詢等待時間。截圖、成本與股數不送到代理。設定前沒有台股盤中來源。
 
 ### GitHub Actions 選用 Worker 部署
-在 Settings → Secrets and variables → Actions 設定 Secrets 的 CLOUDFLARE_API_TOKEN（限指定帳戶的 Worker 編輯權限）、CLOUDFLARE_ACCOUNT_ID 和 FUGLE_KEY。Variables 的 WORKER_ORIGIN 填網站 HTTPS 原點，無子路徑及尾斜線。未設定此變數時跳過部署。首次手動執行 StockPnL Worker，之後 main 更新代理程式時會自動部署。將 Worker 的 HTTPS URL 填入 VITE_QUOTE_WORKER 變數再執行 Pages。私人倉庫的 Pages 依帳戶方案而定。
+在 Settings → Secrets and variables → Actions 設定 Secrets 的 CLOUDFLARE_API_TOKEN（限指定帳戶的 Worker 編輯權限）、CLOUDFLARE_ACCOUNT_ID。MIS 不需要 FUGLE_KEY，若已設定 FUGLE_KEY 則沿用富果。Variables 的 WORKER_ORIGIN 填網站 HTTPS 原點，無子路徑及尾斜線。未設定此變數時跳過部署。首次手動執行 StockPnL Worker，之後 main 更新代理程式時會自動部署。將 Worker 的 HTTPS URL 填入 VITE_QUOTE_WORKER 變數再執行 Pages。私人倉庫的 Pages 依帳戶方案而定。
 
 ## 一組富果金鑰直連
 
 設定 → 富果 API Key → 勾選「在此裝置記住金鑰」→ 驗證並連接富果。預設每 30 秒在前景查詢目前組合的台股，每次每檔一次請求，驗證用 2330。依授權方案調整間隔。使用最近成交時間，休市或無新成交不會製造新價格。示範帳本不查價。免設 GitHub Secrets 或 Cloudflare，啟用時台股優先使用直連。不要把金鑰提交至 Git 或寫入 VITE 變數。
 
 預設只存在分頁記憶體。勾選記住後，瀏覽器會在獨立的 StockPnLDevice IndexedDB 存放 AES-GCM 密文和不可匯出的 CryptoKey，重開自動解密。備份與 CSV 不包含金鑰。相同 origin（含此 GitHub Pages 網域的其他專案）執行的程式仍能使用 CryptoKey，因此只在可信的私人環境啟用。設定中可中斷並清除，清除全部資料時也會移除。瀏覽器清除網站資料、換裝置或切換至隔離的 PWA 儲存區可能需重新輸入。富果會收到金鑰和查詢代號，不傳持股數量、成本或圖片。
+
+## 市場指數與手動修正
+
+「市場指數」取代交易紀錄頁。點卡片的「修改」可以切換來源、重新命名或填入手動點位與比較基準。清空點位並儲存就會回到日資料。「恢復預設指數」會確認是否一併移除手動數值。卡片配置屬本機顯示偏好，手動數值按指數代號寫入 StockPnLDB v3 的 indexLevels，納入 JSON 備份。這些點位不影響持股報價或損益。
+
+Pages 建置時用 scripts/indices.mjs 產生 indices.json。預設平日台北時間 17:20 排程，實際執行可能延後。各來源的交易日不同，失敗時顯示暫無資料。台指期為一般盤最近到期 TX 合約，換月可能有跳空。來源如下。
+
+- [TWSE 每日收盤行情](https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX)
+- [TAIFEX 期貨每日行情](https://openapi.taifex.com.tw/v1/DailyMarketReportFut)
+- [Nasdaq, PHLX Semiconductor Sector Index, NASDAQSOX, via FRED, Federal Reserve Bank of St. Louis](https://fred.stlouisfed.org/series/NASDAQSOX)。資料權利歸原提供者，另行散布前須確認其條款。
+
+## 個人 MIS 代理
+
+[證交所 MIS](https://mis.twse.com.tw/) 的網站查詢端點有跨域限制，非保證可用的公開即時 API。使用前請確認使用權及頻率限制。優先使用已連接的富果直連，未直連時才用自有 Worker。沒有 Worker 時使用盤後檔。Worker 未配置 FUGLE_KEY 時查 MIS，已有金鑰時可在 Cloudflare 的 Workers & Pages → stockpnl-api → Settings → Variables and Secrets 設定文字變數 USE_MIS 為 1 切換。不要在前端填入 Cloudflare 權杖。
+
+手動部署可直接將 scripts/worker.js 貼入自己的 Worker 並設定 ORIGIN 為 https://rayjfh.github.io 。在網站齒輪設定貼上該 Worker 的 workers.dev 網址並套用，或使用上方 GitHub Actions 設定永久預設值。MIS 每批最多 15 個代號，並查上市和上櫃。缺少有效成交價時不使用委買或委賣價代替，嘗試補盤後檔並保留較新的本機價格。盤中請比對時間與券商畫面，勿將快照當作逐筆報價。

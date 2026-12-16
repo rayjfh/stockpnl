@@ -348,3 +348,27 @@ test("手機多筆匯入可直接存取操作列", async ({ page }) => {
     "contain",
   );
 });
+test("手機市場指數修改、重開與還原", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("./");
+  await expect(page.getByText("交易紀錄")).toHaveCount(0);
+  await page.getByText("市場指數").click();
+  const grid = page.locator(".index-grid");
+  await expect(grid.locator("h2")).toHaveText(["大盤", "台指期", "費半"]);
+  await grid.getByText("修改").first().click();
+  await grid.locator("select").selectOption("SOX");
+  await grid.locator("input").fill("半導體觀察");
+  await grid.getByLabel("手動點位").fill("1234.56");
+  await grid.getByText("儲存修改").click();
+  await expect(grid).toContainText("1,234.56");
+  await page.reload();
+  await page.getByText("市場指數").click();
+  await expect(grid.locator("h2").first()).toHaveText("半導體觀察");
+  await expect(grid).toContainText("1,234.56");
+  page.once("dialog", (d) => d.accept());
+  await page.getByText("恢復預設指數").click();
+  await expect(grid.locator("h2").first()).toHaveText("大盤");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    375,
+  );
+});

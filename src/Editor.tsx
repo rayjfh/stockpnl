@@ -75,7 +75,7 @@ export function Editor({
       {form.texts && (
         <>
           <p className="warn">
-            黃色為缺漏或待核對欄位。方向不明時先列為持股，請對照原圖確認。
+            黃色為缺漏或待核對欄位。僅匯入庫存快照，請對照原圖確認。
           </p>
           {form.texts
             .filter((t) => t.startsWith("名稱修正，請核對："))
@@ -131,18 +131,6 @@ export function Editor({
                 第 {index + 1} / {rows.length} 筆　{e.name || e.s}
               </strong>
             )}
-            <label className={form.files ? "verify" : ""}>
-              類型
-              <select
-                value={e.side}
-                disabled={form.editing}
-                onChange={(x) => update("side", x.target.value)}
-              >
-                {["持股", "買入", "賣出"].map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
-            </label>
             {field("s", "股票代號 *")}
             {field("name", "股票名稱")}
             {field("qty", "股數 *")}
@@ -153,8 +141,8 @@ export function Editor({
               "date",
             )}
             {field("time", "時間", "time")}
-            {field("fee", "手續費")}
-            {field("tax", "交易稅")}
+            {e.side !== "持股" && field("fee", "手續費")}
+            {e.side !== "持股" && field("tax", "交易稅")}
             {field("broker", "券商未實現損益")}
             {field("note", "除權息／分割修正備註")}
             {["", "p"].map((key) => (
