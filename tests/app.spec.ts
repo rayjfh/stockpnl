@@ -372,3 +372,38 @@ test("手機市場指數修改、重開與還原", async ({ page }) => {
     375,
   );
 });
+test("指數代理僅查公開市場，顯示夜盤及延遲", async ({ page }) => {
+  await page.goto("./");
+  await page.route("https://demo.test.workers.dev/**", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ indices: true });
+    const base = {
+      price: 23001,
+      at: Date.now(),
+      source: "TAIFEX",
+      change: 40,
+      percent: 0.17,
+      name: "近月 夜盤",
+      delay: "行情快照",
+    };
+    return route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: {
+        TX: base,
+        SOX: { ...base, name: "費半", source: "Nasdaq", delay: "延遲報價" },
+      },
+    });
+  });
+  await page.getByLabel("設定").click();
+  await page
+    .locator("input[name=worker]")
+    .fill("https://demo.test.workers.dev/");
+  await page.getByText("套用行情來源").click();
+  await page.getByText("市場指數").click();
+  await expect(page.locator(".index-grid")).toContainText("近月 夜盤");
+  await expect(page.locator(".index-grid")).toContainText("延遲報價");
+  await page.context().setOffline(true);
+  await expect(
+    page.getByText("離線 · 已暫停更新", { exact: false }).first(),
+  ).toBeVisible();
+  await expect(page.locator(".index-grid")).toContainText("近月 夜盤");
+});

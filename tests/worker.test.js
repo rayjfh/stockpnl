@@ -78,3 +78,52 @@ it("MIS 批次只傳代號，缺成交不採委買，限制來源", async () => 
     vi.unstubAllGlobals();
   }
 });
+it("跨午夜夜盤取代日盤，費半夏令時間與延遲標記", async () => {
+  vi.stubGlobal("fetch", async (url, opts) => {
+    if (url.includes("nasdaq"))
+      return Response.json({
+        data: {
+          primaryData: {
+            lastTradeTimestamp: "Jul 15, 2025 12:11 PM ET",
+            lastSalePrice: "5,100",
+            netChange: "+100",
+            percentageChange: "+2%",
+            isRealTime: false,
+          },
+        },
+      });
+    if (!opts.body) return Response.json({ msgArray: [] });
+    const night = JSON.parse(opts.body).MarketType === "1";
+    return Response.json({
+      RtData: {
+        QuoteList: [
+          {
+            SymbolID: night ? "TXFG5-M" : "TXFG5-F",
+            CDate: "20250715",
+            CTime: night ? "011303" : "134459",
+            CLastPrice: "22000",
+            CDiff: "123",
+            CDiffRate: "0.56",
+          },
+        ],
+      },
+    });
+  });
+  try {
+    const res = await worker.fetch(
+      new Request("https://example.org", {
+        method: "POST",
+        headers: { Origin: "https://example.org" },
+        body: '{"indices":true}',
+      }),
+      { ORIGIN: "https://example.org" },
+    );
+    const q = await res.json();
+    expect(q.TX.at).toBe(Date.parse("2025-07-16T01:13:03+08:00"));
+    expect(q.SOX.at).toBe(Date.parse("2025-07-15T16:11:00Z"));
+    expect(q.SOX.delay).toContain("延遲");
+    expect(q.TAIEX).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -63,6 +63,8 @@ export default {
     if (req.method !== "POST" || req.headers.get("Origin") !== env.ORIGIN)
       return new Response(null, { status: 403 });
     const body = await req.json().catch(() => null);
+    if (body?.indices === true && Object.keys(body).length === 1)
+      return Response.json(await indices(env), { headers });
     const symbols = body?.symbols;
     if (
       !Array.isArray(symbols) ||
@@ -147,3 +149,139 @@ export default {
     return Response.json(result, { headers });
   },
 };
+const clean = (v) => Number(String(v).replaceAll(",", "").replace("%", ""));
+function point(name, source, price, change, percent, at, delay) {
+  if (
+    !Number.isFinite(at) ||
+    at > Date.now() + 60000 ||
+    ![price, change, percent].every(Number.isFinite) ||
+    price <= 0
+  )
+    return null;
+  return { name, source, price, change, percent, at, delay };
+}
+function taipei(d, t) {
+  return Date.parse(
+    d.replace(/(....)(..)(..)/, "$1-$2-$3") + "T" + t + "+08:00",
+  );
+}
+async function json(url, opts = {}) {
+  const r = await fetch(url, {
+    ...opts,
+    signal: AbortSignal.timeout(8500),
+    redirect: "error",
+  });
+  if (!r.ok) throw Error();
+  return r.json();
+}
+async function taiex() {
+  const r = (
+    await json(
+      "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw&json=1&delay=0",
+    )
+  ).msgArray.find((r) => r.c === "t00");
+  const price = clean(r.z),
+    change = price - clean(r.y);
+  return point(
+    "發行量加權股價指數",
+    "TWSE MIS",
+    price,
+    change,
+    (change / clean(r.y)) * 100,
+    taipei(r.d, r.t),
+    "行情快照 · 延遲未定",
+  );
+}
+async function tx(night) {
+  const a = await json("https://mis.taifex.com.tw/futures/api/getQuoteList", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      MarketType: night ? "1" : "0",
+      SymbolType: "F",
+      KindID: "1",
+      CID: "TXF",
+      ExpireMonth: "",
+      RowSize: "全部",
+      PageNo: "",
+      SortColumn: "",
+      AscDesc: "A",
+    }),
+  });
+  const r = a.RtData.QuoteList.find(
+    (x) =>
+      /^TXF[A-L]\d-[FM]$/.test(x.SymbolID) &&
+      x.SymbolID.endsWith(night ? "-M" : "-F"),
+  );
+  if (!r || !/^\d{6}$/.test(r.CTime) || !r.CDiff || !r.CDiffRate) return null;
+  const t = r.CTime.replace(/(..)(..)(..)/, "$1:$2:$3");
+  if (
+    night ? t > "05:00:00" && t < "15:00:00" : t < "08:45:00" || t > "13:45:00"
+  )
+    return null;
+  // Night session CDate remains the evening start date after midnight.
+  const at = taipei(r.CDate, t) + (night && t <= "05:00:00" ? 86400000 : 0);
+  return point(
+    "近月 " + (night ? "夜盤" : "日盤") + " · " + r.SymbolID,
+    "TAIFEX MIS",
+    clean(r.CLastPrice),
+    clean(r.CDiff),
+    clean(r.CDiffRate),
+    at,
+    "行情快照 · 延遲未定",
+  );
+}
+function eastern(value) {
+  const wall = Date.parse(value.replace(/ ET$/, " GMT"));
+  if (!Number.isFinite(wall)) return NaN;
+  const local = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    hourCycle: "h23",
+    hour: "2-digit",
+  });
+  const offset =
+    (new Date(wall).getUTCHours() - Number(local.format(wall)) + 24) % 24;
+  return wall + offset * 3600000;
+}
+async function sox(env) {
+  if (env.SOX_URL?.startsWith("https://")) {
+    try {
+      const q = await json(
+        env.SOX_URL,
+        env.SOX_TOKEN
+          ? { headers: { Authorization: "Bearer " + env.SOX_TOKEN } }
+          : {},
+      );
+      const v = point(
+        "PHLX Semiconductor",
+        "SOX 授權來源",
+        q.price,
+        q.change,
+        q.percent,
+        Date.parse(q.at),
+        q.realtime === true ? "即時來源" : "延遲未定",
+      );
+      if (v) return v;
+    } catch {
+      /* try Nasdaq */
+    }
+  }
+  const r = (
+    await json("https://api.nasdaq.com/api/quote/SOX/info?assetclass=index")
+  ).data.primaryData;
+  return point(
+    "PHLX Semiconductor",
+    "Nasdaq",
+    clean(r.lastSalePrice),
+    clean(r.netChange),
+    clean(r.percentageChange),
+    eastern(r.lastTradeTimestamp),
+    r.isRealTime === true ? "即時來源" : "延遲報價 · 分鐘數未提供",
+  );
+}
+async function indices(env) {
+  const [TAIEX, day, night, SOX] = await Promise.all(
+    [taiex(), tx(false), tx(true), sox(env)].map((p) => p.catch(() => null)),
+  );
+  return { TAIEX, TX: (night?.at || 0) > (day?.at || 0) ? night : day, SOX };
+}

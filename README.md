@@ -95,3 +95,11 @@ Pages 建置時用 scripts/indices.mjs 產生 indices.json。預設平日台北�
 [證交所 MIS](https://mis.twse.com.tw/) 的網站查詢端點有跨域限制，非保證可用的公開即時 API。使用前請確認使用權及頻率限制。優先使用已連接的富果直連，未直連時才用自有 Worker。沒有 Worker 時使用盤後檔。Worker 未配置 FUGLE_KEY 時查 MIS，已有金鑰時可在 Cloudflare 的 Workers & Pages → stockpnl-api → Settings → Variables and Secrets 設定文字變數 USE_MIS 為 1 切換。不要在前端填入 Cloudflare 權杖。
 
 手動部署可直接將 scripts/worker.js 貼入自己的 Worker 並設定 ORIGIN 為 https://rayjfh.github.io 。在網站齒輪設定貼上該 Worker 的 workers.dev 網址並套用，或使用上方 GitHub Actions 設定永久預設值。MIS 每批最多 15 個代號，並查上市和上櫃。缺少有效成交價時不使用委買或委賣價代替，嘗試補盤後檔並保留較新的本機價格。盤中請比對時間與券商畫面，勿將快照當作逐筆報價。
+
+### 指數盤中查詢與台指期夜盤
+
+部署最新 scripts/worker.js，網站設定套用自己的 Worker 網址。只需一個網址，指數不需持股或富果金鑰。未設定時僅顯示盤後日檔。市場指數頁在前景依設定間隔輪詢，預設 30 秒，提供手動更新。每輪只向 Worker 傳送 `{"indices":true}`，不包含自訂卡片、名稱與點位。Worker 分別向 TWSE MIS 查 t00、TAIFEX MIS 查 TXF 一般盤與盤後盤、Nasdaq 查 SOX。前三張預設標的支援盤中來源，其他替換的日報指數仍是日資料。手動點位優先，清空並儲存可恢復自動查價。
+
+台指期採期交所行情清單第一個標準近月合約，按日夜兩盤的成交時間選較新者。台北時間 15:00 至隔日 05:00 屬夜盤，凌晨成交日期由夜盤起始日期加一天。跨午夜顯示的是實際曆日，不是結算交易日。休市、缺價、來源失敗時不產生新報價，請看卡片時間。輪詢間隔不等於行情延遲，公開端點可能限制流量或調整欄位，使用前請確認授權。
+
+Nasdaq 的 SOX 公開快照可能延遲。若已有授權的即時資料服務，可在 Worker 設定 SOX_URL（HTTPS，僅指向可信任的固定 SOX 端點），視需要將 SOX_TOKEN 設成 Worker Secret 作為 Bearer token。服務須回傳 JSON，price、change、percent 為數字（percent 以百分點表示），at 為含時區 ISO 時間，realtime 為布林值。只有來源明示 true 才標示即時來源。此設定不會自動訂購任何服務。

@@ -825,7 +825,7 @@ function App() {
             </div>
           </section>
         )}
-        {page === 2 && <Indices />}
+        {page === 2 && <Indices seconds={Number(seconds)} online={online} />}
         {page === 3 && (
           <section className="card panel">
             <h2>每日損益</h2>

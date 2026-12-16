@@ -1,3 +1,21 @@
+import { endpoint, request } from "./market";
+import { z } from "zod";
+const snapshot = z.object({
+  name: z.string(),
+  source: z.string(),
+  price: z.number().positive(),
+  change: z.number(),
+  percent: z.number(),
+  at: z.number().positive(),
+  delay: z.string(),
+});
+type Snapshot = z.infer<typeof snapshot>;
+const time = new Intl.DateTimeFormat("zh-TW", {
+  timeZone: "Asia/Taipei",
+  dateStyle: "short",
+  timeStyle: "medium",
+  hourCycle: "h23",
+});
 import { db } from "./db";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState, useEffect } from "react";
@@ -8,6 +26,11 @@ type Item = {
   date: string;
   name: string;
   source: string;
+};
+const sources: Record<string, string> = {
+  TAIEX: "https://mis.twse.com.tw/stock/index.jsp",
+  TX: "https://mis.taifex.com.tw/futures/",
+  SOX: "https://www.nasdaq.com/market-activity/index/sox",
 };
 const defaults: Record<string, string> = {
   TAIEX: "大盤",
@@ -36,7 +59,68 @@ function read() {
   }
   return Object.entries(defaults).map(([id, label]) => ({ id, label }));
 }
-export function Indices() {
+export function Indices({
+  seconds,
+  online,
+}: {
+  seconds: number;
+  online: boolean;
+}) {
+  const url = endpoint;
+  const [live, setLive] = useState<Record<string, Snapshot>>({});
+  const [busy, spin] = useState(false),
+    [retry, refresh] = useState(0),
+    [failed, fail] = useState<string[]>([]),
+    [now, tick] = useState(Date.now);
+  useEffect(() => {
+    setLive({});
+    fail([]);
+  }, [url]);
+  useEffect(() => {
+    let active = true,
+      running = false;
+    async function update() {
+      tick(Date.now());
+      if (!url || !online || document.hidden || running) return;
+      running = true;
+      spin(true);
+      try {
+        const result = await request(url, { indices: true }).catch(() => null);
+        if (!active) return;
+        const fresh: Record<string, Snapshot> = {};
+        for (const id of Object.keys(defaults)) {
+          const parsed = snapshot.safeParse(result?.[id]);
+          if (parsed.success && parsed.data.at <= Date.now() + 60000)
+            fresh[id] = parsed.data;
+        }
+        fail(Object.keys(defaults).filter((k) => !fresh[k]));
+        setLive((previous) => {
+          const next = { ...previous };
+          for (const [key, value] of Object.entries(fresh))
+            if (!next[key] || value.at >= next[key].at) next[key] = value;
+          return next;
+        });
+      } finally {
+        running = false;
+        if (active) spin(false);
+      }
+    }
+    spin(false);
+    void update();
+    const timer =
+      seconds && url && online
+        ? window.setInterval(update, seconds * 1000)
+        : undefined;
+    const clock = window.setInterval(() => tick(Date.now()), 30000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      clearInterval(clock);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [url, online, seconds, retry]);
+
   const levels = useLiveQuery(() => db.indexLevels.toArray());
   const [items, set] = useState(read),
     [quotes, load] = useState<Record<string, Item>>({}),
@@ -61,11 +145,43 @@ export function Indices() {
   return (
     <section>
       <div className="status">
-        盤後日資料 · 非即時　台指期採近月一般盤，費半採美國交易日。
+        {!online
+          ? "離線 · 已暫停更新"
+          : !url
+            ? "尚未連接指數 Worker · 僅顯示盤後或手動資料"
+            : seconds
+              ? "前景每 " + seconds + " 秒查詢 · 台北時間"
+              : "手動更新 · 台北時間"}
+        {url && (
+          <button
+            className="outline"
+            disabled={busy || !online}
+            onClick={() => refresh((n) => n + 1)}
+          >
+            {busy ? "查詢中…" : "更新指數"}
+          </button>
+        )}
+      </div>
+      <div className="status">
+        台指期近月日夜盤依最新成交切換。費半依來源標示延遲。
       </div>
       <div className="index-grid">
         {items.map(({ id, label }, i) => {
           const level = levels?.find((v) => v.id === id);
+          const latest = live[id];
+          const daily = quotes[id];
+          const useLive =
+            latest &&
+            (!daily ||
+              latest.at >=
+                Date.parse(
+                  daily.date +
+                    (id === "SOX"
+                      ? "T16:00:00-04:00"
+                      : id === "TX"
+                        ? "T13:45:00+08:00"
+                        : "T13:30:00+08:00"),
+                ));
           const q = level
             ? {
                 price: level.price,
@@ -77,7 +193,9 @@ export function Indices() {
                 source: "手動修正",
                 date: new Date(level.at).toLocaleString("zh-TW"),
               }
-            : quotes[id];
+            : useLive
+              ? { ...latest, date: time.format(latest.at) }
+              : daily;
           return (
             <section key={i} className="card panel">
               {edit === i ? (
@@ -204,9 +322,32 @@ export function Indices() {
                       <p>
                         {q.source} · {q.date}
                       </p>
+                      <p>
+                        {level
+                          ? "手動固定 · 清空點位恢復自動"
+                          : useLive
+                            ? latest.delay
+                            : "盤後日資料 · 非即時"}
+                        {!level && failed.includes(id) ? " · 更新失敗" : ""}
+                        {!level &&
+                        useLive &&
+                        (!online || now - latest.at > 300000)
+                          ? " · 非最新成交"
+                          : ""}
+                      </p>
                     </>
                   ) : (
                     <p>{loading ? "讀取中…" : "暫無資料 · " + id}</p>
+                  )}
+                  {sources[id] && (
+                    <a
+                      className="inline-block mt-3 underline underline-offset-4"
+                      href={sources[id]}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      查看原始行情 ↗
+                    </a>
                   )}
                 </>
               )}
