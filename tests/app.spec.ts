@@ -357,7 +357,7 @@ test("手機市場指數修改、重開與還原", async ({ page }) => {
   await expect(grid.locator("h2")).toHaveText(["大盤", "台指期", "費半"]);
   await grid.getByText("修改").first().click();
   await grid.locator("select").selectOption("SOX");
-  await grid.locator("input").fill("半導體觀察");
+  await grid.getByLabel("顯示名稱").fill("半導體觀察");
   await grid.getByLabel("手動點位").fill("1234.56");
   await grid.getByText("儲存修改").click();
   await expect(grid).toContainText("1,234.56");
