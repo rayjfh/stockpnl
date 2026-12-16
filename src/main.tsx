@@ -92,6 +92,11 @@ function App() {
     [selected, choose] = usePref("portfolio", "main"),
     [seconds, change] = usePref("seconds", "30"),
     [sort, order] = usePref("sort", "預設排序");
+  useEffect(() => {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark === "dark" ? "#192330" : "#ffffff");
+  }, [dark]);
   const [direct, setDirect] = useState(configured);
   useEffect(() => {
     const clear = () => setDirect(false);
@@ -485,9 +490,11 @@ function App() {
               return (
                 <button
                   key={v}
+                  aria-current={i === page ? "page" : undefined}
                   className={i === page ? "chosen" : ""}
                   onClick={() => {
                     go(i);
+                    window.scrollTo(0, 0);
                     find("");
                     toggle(false);
                   }}
@@ -681,6 +688,7 @@ function App() {
             </div>
             {page === 1 && (
               <div className="swipe">
+                <div className="scroll-track" aria-hidden="true" />
                 <MoveHorizontal size={16} />
                 左右滑動查看更多欄位
               </div>
@@ -738,7 +746,9 @@ function App() {
                     </span>
                     <span>{mask(fmt(r.avg, false, 2))}</span>
                     <span className={color(delta)}>
-                      {r.q ? fmt(D(r.q.price), false, 2) : "—"}
+                      <QuotePrice
+                        value={r.q ? fmt(D(r.q.price), false, 2) : "—"}
+                      />
                       <small>
                         {pct(rate(delta, r.q?.prev ? D(r.q.prev) : undefined))}
                       </small>
@@ -1022,3 +1032,20 @@ function App() {
 Promise.all([init(), resume()])
   .then(() => createRoot(document.getElementById("root")!).render(<App />))
   .catch(() => alert("無法開啟本機資料庫，請確認瀏覽器儲存權限"));
+
+function QuotePrice({ value }: { value: string }) {
+  const node = useRef<HTMLSpanElement>(null);
+  const previous = useRef(value);
+  useEffect(() => {
+    const changed = previous.current !== value;
+    previous.current = value;
+    if (
+      changed &&
+      value !== "—" &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      node.current?.animate([{ opacity: 0.45 }, { opacity: 1 }], 320);
+    }
+  }, [value]);
+  return <span ref={node}>{value}</span>;
+}

@@ -7,3 +7,6 @@
 - 擴充券商時依 src/ocr.ts 的 Parser 介面加測試。辨識後必須保留人工確認步驟。
 - 新行情來源遵守授權、CORS、配額及延遲揭露。前端僅允許公開設定。不要把金鑰加進 VITE_ 變數。
 - 保留繁中、紅漲綠跌、行動裝置底部導覽、亮暗兩種模式。部署前確認 Pages 子目錄和離線重開。
+
+## UI 維護
+專案內 .agents/skills 收錄 emilkowalski/skills 的五個技能（MIT，版本 8660acef2380863cd8a6f40febd208e4f396d0d2）。手機佈局參閱 mobile-native，滑動操作參閱 gestures，行情動效參閱 animation-performance。prototype 與 pick-ui-library 供設計評估。技能只供開發使用。

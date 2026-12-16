@@ -299,7 +299,7 @@ test("記住金鑰，重開自動查價、30秒更新、清除", async ({ page, 
   await expect(next.getByLabel("富果 API Key")).toHaveValue("");
   expect(count).toBe(4);
 });
-for (const width of [375, 820, 1440])
+for (const width of [320, 375, 820, 1440])
   test("持股滑動與組合選擇 " + width, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("./");
@@ -333,3 +333,18 @@ for (const width of [375, 820, 1440])
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
   });
+
+test("手機多筆匯入可直接存取操作列", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("./");
+  await page.locator("input[type=file]").setInputFiles("tests/sample.png");
+  const save = page.getByText("確認儲存");
+  await expect(save).toBeInViewport({ timeout: 30000 });
+  await page.getByText("再加一筆").click();
+  await expect(page.locator(".entry-title")).toHaveCount(2);
+  await expect(save).toBeInViewport();
+  await expect(page.locator("dialog")).toHaveCSS(
+    "overscroll-behavior",
+    "contain",
+  );
+});

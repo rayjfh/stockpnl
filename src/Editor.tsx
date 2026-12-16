@@ -90,7 +90,7 @@ export function Editor({
           </details>
         </>
       )}
-      {rows.map((e) => {
+      {rows.map((e, index) => {
         function update(k: keyof Entry, v: string) {
           set(rows.map((x) => (x.id === e.id ? { ...e, [k]: v } : x)));
         }
@@ -126,6 +126,11 @@ export function Editor({
         }
         return (
           <section className="fields" key={e.id}>
+            {rows.length > 1 && (
+              <strong className="entry-title">
+                第 {index + 1} / {rows.length} 筆　{e.name || e.s}
+              </strong>
+            )}
             <label className={form.files ? "verify" : ""}>
               類型
               <select
@@ -189,17 +194,23 @@ export function Editor({
           在本機保留原圖
         </label>
       )}
-      {error && <p className="warn">{error}</p>}
-      <div className="flex justify-end gap-3">
-        {!form.editing && (
-          <button onClick={() => set([...rows, blank(rows[0].p)])}>
-            <Plus size={16} />
-            再加一筆
-          </button>
+      <div className="editor-actions">
+        {error && (
+          <p role="alert" className="warn">
+            {error}
+          </p>
         )}
-        <button className="primary" disabled={busy} onClick={submit}>
-          確認儲存
-        </button>
+        <div className="flex justify-end gap-3">
+          {!form.editing && (
+            <button onClick={() => set([...rows, blank(rows[0].p)])}>
+              <Plus size={16} />
+              再加一筆
+            </button>
+          )}
+          <button className="primary" disabled={busy} onClick={submit}>
+            確認儲存
+          </button>
+        </div>
       </div>
     </>
   );
