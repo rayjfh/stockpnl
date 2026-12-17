@@ -127,3 +127,38 @@ it("跨午夜夜盤取代日盤，費半夏令時間與延遲標記", async () =
     vi.unstubAllGlobals();
   }
 });
+import site from "../scripts/site-worker.js";
+it("網站首頁與行情 API 分流、來源限制及自動偵測", async () => {
+  const url = "https://stockpnl.rayjfh917.workers.dev/";
+  const origin = "https://rayjfh.github.io";
+  const env = { ASSETS: { fetch: () => new Response("home") } };
+  expect(await (await site.fetch(new Request(url), env)).text()).toBe("home");
+  const info = await site.fetch(
+    new Request(url + "api", { headers: { origin } }),
+    env,
+  );
+  expect(info.headers.get("access-control-allow-origin")).toBe(origin);
+  expect(await info.json()).toEqual({ service: "stockpnl-quotes-v1" });
+  expect(
+    (
+      await site.fetch(
+        new Request(url + "api", {
+          headers: { origin: "https://example.org" },
+        }),
+        env,
+      )
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await site.fetch(
+        new Request(url + "api", {
+          method: "POST",
+          headers: { origin },
+          body: '{"symbols":["bad"]}',
+        }),
+        env,
+      )
+    ).status,
+  ).toBe(400);
+});

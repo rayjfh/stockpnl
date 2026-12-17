@@ -42,7 +42,15 @@ import {
   type Entry,
 } from "./model";
 import { db, init, initial, remove } from "./db";
-import { market, sample, state, stale, connect, endpoint } from "./market";
+import {
+  market,
+  sample,
+  state,
+  stale,
+  connect,
+  endpoint,
+  discover,
+} from "./market";
 import { Chart, Spark, fakePoints } from "./Chart";
 import { Editor, type Form } from "./Editor";
 import { Settings } from "./Settings";
@@ -119,6 +127,13 @@ function App() {
   const input = useRef<HTMLInputElement>(null),
     lock = useRef(false),
     batch = useRef(0);
+  const [, connected] = useState(false);
+  useEffect(() => {
+    if (online)
+      void discover().then((ok) => {
+        if (ok) connected(true);
+      });
+  }, [online]);
   const data = useLiveQuery(async () => ({
     ps: await db.portfolios.toArray(),
     a: [...(await db.holdings.toArray()), ...(await db.transactions.toArray())],

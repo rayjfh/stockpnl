@@ -103,3 +103,9 @@ Pages 建置時用 scripts/indices.mjs 產生 indices.json。預設平日台北�
 台指期採期交所行情清單第一個標準近月合約，按日夜兩盤的成交時間選較新者。台北時間 15:00 至隔日 05:00 屬夜盤，凌晨成交日期由夜盤起始日期加一天。跨午夜顯示的是實際曆日，不是結算交易日。休市、缺價、來源失敗時不產生新報價，請看卡片時間。輪詢間隔不等於行情延遲，公開端點可能限制流量或調整欄位，使用前請確認授權。
 
 Nasdaq 的 SOX 公開快照可能延遲。若已有授權的即時資料服務，可在 Worker 設定 SOX_URL（HTTPS，僅指向可信任的固定 SOX 端點），視需要將 SOX_TOKEN 設成 Worker Secret 作為 Bearer token。服務須回傳 JSON，price、change、percent 為數字（percent 以百分點表示），at 為含時區 ISO 時間，realtime 為布林值。只有來源明示 true 才標示即時來源。此設定不會自動訂購任何服務。
+
+### Cloudflare 同站網頁與行情
+
+Cloudflare Workers Builds 連結本儲存庫 main，專案 stockpnl，根目錄建置命令 `npm run build`，部署命令 `npx wrangler deploy`。使用根目錄 wrangler.jsonc 保留 dist 網站，由 scripts/site-worker.js 處理 /api。勿使用只上傳靜態檔的部署命令。若要同時產生盤後資料，可在 build 前執行兩個行情腳本。
+
+未另設 VITE_QUOTE_WORKER 時，正式網站會先向 https://stockpnl.rayjfh917.workers.dev/api 查詢服務識別，通過後才啟用 MIS。這個 GET 不包含代號。與另行部署的 stockpnl-api 不同，此配置沿用 stockpnl 原網域，無須設定 WORKER_ORIGIN。兩個網站的本機帳本不會同步，請沿用原本記帳的網址。

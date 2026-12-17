@@ -14,9 +14,33 @@ export async function request(url: string, body?: object, timeout = 15000) {
   return r.json();
 }
 export let endpoint: string = import.meta.env.VITE_QUOTE_WORKER || "";
+let manual = false;
+export async function discover() {
+  const site = "https://stockpnl.rayjfh917.workers.dev";
+  if (
+    endpoint ||
+    manual ||
+    ![site, "https://rayjfh.github.io"].includes(location.origin)
+  )
+    return false;
+  try {
+    const url = site + "/api";
+    const info = await request(url, undefined, 6000);
+    if (manual || endpoint || info?.service !== "stockpnl-quotes-v1")
+      return false;
+    endpoint = url;
+    return true;
+  } catch {
+    return false;
+  }
+}
 export function connect(url: string) {
-  if (url && !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/i.test(url))
+  if (
+    url &&
+    !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev(?:\/api)?\/?$/i.test(url)
+  )
     throw Error("請使用自己的 HTTPS workers.dev 網址，不可填入 API 金鑰");
+  manual = true;
   endpoint = url;
 }
 export const market: MarketDataProvider = {

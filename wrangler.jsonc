@@ -1,0 +1,10 @@
+{
+  "name": "stockpnl",
+  "main": "scripts/site-worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"]
+  }
+}
