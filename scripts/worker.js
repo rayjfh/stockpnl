@@ -7,12 +7,7 @@ async function mis(symbols) {
     "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=" +
     encodeURIComponent(channels.join("|")) +
     "&json=1&delay=0";
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(7000),
-    redirect: "error",
-  });
-  if (!res.ok) return [];
-  const j = await res.json();
+  const j = await json(url);
   if (j.rtcode !== "0000" || !Array.isArray(j.msgArray)) return [];
   const quotes = new Map();
   const positive = (v) => /^\d+(\.\d+)?$/.test(v) && Number(v) > 0;
@@ -166,13 +161,24 @@ function taipei(d, t) {
   );
 }
 async function json(url, opts = {}) {
-  const r = await fetch(url, {
-    ...opts,
-    signal: AbortSignal.timeout(8500),
-    redirect: "error",
-  });
-  if (!r.ok) throw Error();
-  return r.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8500);
+  try {
+    const r = await fetch(url, {
+      ...opts,
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "StockPnL/1.0 (+https://rayjfh.github.io/stockpnl/)",
+        ...opts.headers,
+      },
+      signal: controller.signal,
+      redirect: "error",
+    });
+    if (!r.ok) throw Error("HTTP" + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function taiex() {
   const r = (
@@ -280,8 +286,24 @@ async function sox(env) {
   );
 }
 async function indices(env) {
+  const status = [];
   const [TAIEX, day, night, SOX] = await Promise.all(
-    [taiex(), tx(false), tx(true), sox(env)].map((p) => p.catch(() => null)),
+    [taiex(), tx(false), tx(true), sox(env)].map((p, i) =>
+      p
+        .then((q) => {
+          status[i] = q ? "ok" : "empty";
+          return q;
+        })
+        .catch((e) => {
+          status[i] = /^HTTP[0-9]{3}$/.test(e.message) ? e.message : e.name;
+          return null;
+        }),
+    ),
   );
-  return { TAIEX, TX: (night?.at || 0) > (day?.at || 0) ? night : day, SOX };
+  return {
+    status,
+    TAIEX,
+    TX: (night?.at || 0) > (day?.at || 0) ? night : day,
+    SOX,
+  };
 }
