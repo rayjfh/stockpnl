@@ -172,7 +172,7 @@ async function json(url, opts = {}) {
         ...opts.headers,
       },
       signal: controller.signal,
-      redirect: "error",
+      redirect: "manual",
     });
     if (!r.ok) throw Error("HTTP" + r.status);
     return await r.json();
