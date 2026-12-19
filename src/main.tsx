@@ -85,15 +85,12 @@ const dt = (s: string | number) =>
     ? "截圖時間未知"
     : new Date(s).toLocaleString("zh-TW", { hour12: false });
 function Logo({ s }: { s: string }) {
-  const logos: Record<string, string> = {
-    "2330": "tsmc",
-    "0050": "元大",
-    "2317": "FOXCONN",
-    "2454": "MediaTek",
-    "2881": "富邦",
-    "00878": "國泰",
-  };
-  return <span className={"logo l" + s}>{logos[s] || s.slice(0, 2)}</span>;
+  const code = s.startsWith("0") && s.length > 4 ? s.slice(-4) : s;
+  return (
+    <span className={"logo l" + s} aria-hidden="true">
+      {code}
+    </span>
+  );
 }
 function App() {
   const [page, go] = useState(0),

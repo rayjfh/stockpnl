@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 for (const [width, height] of [
   [1440, 1000],
   [390, 844],
+  [360, 780],
   [820, 1180],
 ])
   test("layout " + width, async ({ page }, info) => {
@@ -9,6 +10,12 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto("./");
     await expect(page.locator(".row")).toHaveCount(6);
+    await expect(page.locator(".logo.l2330")).toHaveText("2330");
+    await expect(page.locator(".logo.l0050")).toHaveText("0050");
+    const etf = page.locator(".stock").filter({ hasText: "00878" });
+    await expect(etf.locator(".logo")).toBeVisible();
+    await expect(etf.locator(".logo")).toHaveText("0878");
+    await expect(etf.locator("small")).toHaveText("00878");
     await page.waitForTimeout(500);
     await page.screenshot({
       path: info.outputPath("screen.png"),

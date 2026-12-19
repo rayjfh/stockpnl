@@ -443,6 +443,8 @@ option {
   letter-spacing: 0.3px;
 }
 .logo {
+  min-width: max-content;
+  padding-inline: 2px;
   display: grid;
   place-items: center;
   width: 38px;
@@ -450,44 +452,26 @@ option {
   flex-shrink: 0;
   border-radius: 50%;
   color: white;
-  background: #4677a2;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: -0.8px;
-  overflow: hidden;
+  background: #36668d;
+  font: 700 12px/1 ui-monospace, monospace;
+  letter-spacing: -0.4px;
+  white-space: nowrap;
 }
 .l2330 {
-  color: #d6212f;
-  font-weight: 900;
-  font-size: 13px;
-  background:
-    repeating-linear-gradient(90deg, #39445322 0 1px, transparent 1px 5px),
-    repeating-linear-gradient(#39445322 0 1px, #fff 1px 5px);
-  border: 1px solid #dae0e5;
+  background: #b72e41;
 }
-.l0050 {
-  background: linear-gradient(
-    163deg,
-    #005aae 68%,
-    #f7a519 69% 77%,
-    #0060b8 77%
-  );
-}
+.l0050,
 .l2317 {
   background: #085698;
-  font-size: 8px;
-  letter-spacing: -0.4px;
 }
 .l2454 {
-  background: #f69b18;
-  font-style: italic;
-  font-size: 9px;
+  background: #a54c09;
 }
 .l2881 {
-  background: linear-gradient(135deg, #009ad6 52%, #00b78f 52%);
+  background: #007772;
 }
 .l00878 {
-  background: #58a642;
+  background: #367535;
 }
 footer {
   text-align: center;
@@ -625,6 +609,7 @@ pre {
   .logo {
     width: 32px;
     height: 32px;
+    font-size: 11px;
   }
   .ranges {
     gap: 0;
@@ -840,10 +825,6 @@ pre {
     height: 27px;
     font-size: 10px;
   }
-  .l2317,
-  .l2454 {
-    font-size: 6px;
-  }
   dialog {
     padding: 19px;
   }
@@ -855,9 +836,6 @@ pre {
 @media (max-width: 370px) {
   .portfolio {
     max-width: 100px;
-  }
-  .logo {
-    display: none;
   }
   .ranges button {
     padding: 3px;
