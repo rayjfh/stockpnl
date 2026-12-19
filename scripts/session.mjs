@@ -1,11 +1,13 @@
 // Fixed public indices only. No portfolio or user-selected symbols.
 import { indices } from "./worker.js";
-import { writeFile } from "node:fs/promises";
+import { writeFile, readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 async function read(url, options = {}) {
   const args = [
     "-fsS",
+    "-A",
+    "StockPnL/1.0 (+https://rayjfh.github.io/stockpnl/)",
     "--max-time",
     "20",
     "--retry",
@@ -35,4 +37,39 @@ for (const id of ["TX", "SOX", "TAIEX"]) {
     console.log(id, quote.source, new Date(quote.at).toISOString());
   }
 }
+try {
+  const daily = JSON.parse(await readFile("public/indices.json", "utf8")).SOX;
+  if (
+    daily &&
+    (!data.SOX || daily.date > new Date(data.SOX.at).toISOString().slice(0, 10))
+  ) {
+    data.SOX = {
+      ...daily,
+      at: Date.parse(daily.date + "T20:00:00Z"),
+      delay: "備援盤後日資料 · 僅提供日期",
+    };
+  }
+} catch {
+  /* independent daily file */
+}
+if (process.env.GITHUB_ACTIONS) {
+  try {
+    const previous = await read(
+      "https://rayjfh.github.io/stockpnl/market-session.json",
+    );
+    for (const id of ["TAIEX", "SOX", "TX"]) {
+      const old = previous[id];
+      if (
+        old?.price > 0 &&
+        Number.isFinite(old.at) &&
+        old.at <= Date.now() &&
+        old.at > (data[id]?.at || 0)
+      )
+        data[id] = old;
+    }
+  } catch {
+    /* first deployment */
+  }
+}
+console.log("Available indices", Object.keys(data));
 await writeFile("public/market-session.json", JSON.stringify(data));

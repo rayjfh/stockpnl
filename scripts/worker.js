@@ -302,9 +302,20 @@ async function sox(env, read) {
       /* try Nasdaq */
     }
   }
-  const r = (
-    await read("https://api.nasdaq.com/api/quote/SOX/info?assetclass=index")
-  ).data.primaryData;
+  let r;
+  try {
+    r = (
+      await read("https://api.nasdaq.com/api/quote/SOX/info?assetclass=index")
+    ).data.primaryData;
+    if (!r?.lastTradeTimestamp || !(clean(r.lastSalePrice) > 0)) throw Error();
+  } catch (err) {
+    if (read === json) throw err;
+    const c = (
+      await read("https://api.nasdaq.com/api/quote/SOX/chart?assetclass=index")
+    ).data;
+    if (c?.symbol !== "SOX") throw Error();
+    r = { ...c, lastTradeTimestamp: c.timeAsOf };
+  }
   return point(
     "PHLX Semiconductor",
     "Nasdaq",

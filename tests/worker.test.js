@@ -240,3 +240,23 @@ it("個股缺價等待 MIS 快照間隔後只補查缺價代號", async () => {
     vi.unstubAllGlobals();
   }
 });
+it("費半備援以美東收盤日標示，沒有時分時不宣稱即時", async () => {
+  const { indices } = await import("../scripts/worker.js");
+  const result = await indices({}, async (url) => {
+    if (!url.includes("/SOX/chart")) throw Error("HTTP520");
+    return {
+      data: {
+        symbol: "SOX",
+        lastSalePrice: "6,123.45",
+        timeAsOf: "Dec 18, 2025",
+        netChange: "+50",
+        percentageChange: "+0.82%",
+      },
+    };
+  });
+  expect(result.SOX).toMatchObject({
+    price: 6123.45,
+    delay: "盤後日資料 · 僅提供日期",
+    at: Date.parse("2025-12-18T21:00:00Z"),
+  });
+});

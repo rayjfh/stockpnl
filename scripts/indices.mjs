@@ -19,7 +19,16 @@ async function load(url, parse) {
   try {
     const { stdout } = await promisify(execFile)(
       "curl",
-      ["-fsSL", "--retry", "1", "--max-time", "35", url],
+      [
+        "-fsSL",
+        "-A",
+        "StockPnL/1.0 (+https://rayjfh.github.io/stockpnl/)",
+        "--retry",
+        "1",
+        "--max-time",
+        "35",
+        url,
+      ],
       { maxBuffer: 16000000 },
     );
     parse(stdout);
@@ -83,6 +92,25 @@ await Promise.all([
     );
   }),
 ]);
+if (!quotes.SOX)
+  await load("https://fred.stlouisfed.org/series/NASDAQSOX", (s) => {
+    const current = s.match(
+      /(\d{4}-\d{2}-\d{2}):\s*<span class="series-meta-observation-value">([\d.,]+)</,
+    );
+    const prior = s.match(/class="series-obs value">([\d.,]+)</);
+    if (!current || !prior || !(number(prior[1]) > 0)) return;
+    const price = number(current[2]),
+      prev = number(prior[1]);
+    add(
+      "SOX",
+      "NASDAQSOX",
+      "Nasdaq / FRED",
+      current[1],
+      price,
+      price - prev,
+      (price / prev - 1) * 100,
+    );
+  });
 for (const id of ["TAIEX", "TX", "SOX"])
   console.log(id, quotes[id] || "無資料");
 await writeFile("public/indices.json", JSON.stringify(quotes));
