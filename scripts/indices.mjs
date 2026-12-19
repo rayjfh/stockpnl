@@ -1,3 +1,4 @@
+import { observations } from "./fred.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { writeFile } from "node:fs/promises";
@@ -94,18 +95,14 @@ await Promise.all([
 ]);
 if (!quotes.SOX)
   await load("https://fred.stlouisfed.org/series/NASDAQSOX", (s) => {
-    const current = s.match(
-      /(\d{4}-\d{2}-\d{2}):\s*<span class="series-meta-observation-value">([\d.,]+)</,
-    );
-    const prior = s.match(/class="series-obs value">([\d.,]+)</);
-    if (!current || !prior || !(number(prior[1]) > 0)) return;
-    const price = number(current[2]),
-      prev = number(prior[1]);
+    const pair = observations(s);
+    if (!pair) return;
+    const { price, prev, date } = pair;
     add(
       "SOX",
       "NASDAQSOX",
       "Nasdaq / FRED",
-      current[1],
+      date,
       price,
       price - prev,
       (price / prev - 1) * 100,

@@ -260,3 +260,15 @@ it("費半備援以美東收盤日標示，沒有時分時不宣稱即時", asyn
     at: Date.parse("2025-12-18T21:00:00Z"),
   });
 });
+import { observations } from "../scripts/fred.mjs";
+it("費半前收排除重複交易日與缺漏", () => {
+  const row = (date, price) =>
+    `<td align="right">${date}:&nbsp;</td> <td class="series-obs value">${price}</td>`;
+  const first = row("2025-04-07", "5,123.45");
+  expect(observations(first + first)).toBeNull();
+  expect(
+    observations(
+      first + first + row("2025-04-06", ".") + row("2025-04-04", "5,098.20"),
+    ),
+  ).toEqual({ date: "2025-04-07", price: 5123.45, prev: 5098.2 });
+});
