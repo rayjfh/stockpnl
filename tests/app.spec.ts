@@ -14,7 +14,7 @@ for (const [width, height] of [
     await expect(page.locator(".logo.l0050")).toHaveText("0050");
     const etf = page.locator(".stock").filter({ hasText: "00878" });
     await expect(etf.locator(".logo")).toBeVisible();
-    await expect(etf.locator(".logo")).toHaveText("0878");
+    await expect(etf.locator(".logo")).toHaveText("878");
     await expect(etf.locator("small")).toHaveText("00878");
     await page.waitForTimeout(500);
     await page.screenshot({
@@ -67,13 +67,15 @@ test("manual changes, backup, restore and delete", async ({ page }) => {
   await page.getByLabel("股票代號 *").fill("VOO");
   await page.getByText("確認儲存").click();
   await expect(page.getByText(/僅支援台股/)).toBeVisible();
-  await page.getByLabel("股票代號 *").fill("0050");
+  await page.getByLabel("股票代號 *").fill("00981A");
   await page.getByLabel("股數 *").fill("50");
   await page.getByLabel("平均成本 *").fill("401");
   await page.getByLabel("手動現價").fill("410");
   await page.getByText("確認儲存").click();
   const row = page.locator(".row");
   await expect(row).toHaveCount(1);
+  await expect(row.locator(".logo")).toHaveText("981A");
+  await expect(row.locator(".stock small")).toHaveText("00981A");
   await row.click();
   await page.getByText("編輯", { exact: true }).click();
   await page.getByLabel("股數 *").fill("75");
@@ -146,6 +148,7 @@ test("盤後行情以整批取得，未含個資", async ({ page }) => {
   await page.getByLabel("股數 *").fill("78321");
   await page.getByLabel("平均成本 *").fill("418.37");
   await page.getByText("確認儲存").click();
+  await expect(page.locator(".row")).toHaveCount(1);
   await expect(page.locator(".row")).toContainText(
     Number(q.price).toLocaleString("en-US", { minimumFractionDigits: 2 }),
   );

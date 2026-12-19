@@ -85,7 +85,7 @@ const dt = (s: string | number) =>
     ? "截圖時間未知"
     : new Date(s).toLocaleString("zh-TW", { hour12: false });
 function Logo({ s }: { s: string }) {
-  const code = s.startsWith("0") && s.length > 4 ? s.slice(-4) : s;
+  const code = s.length > 4 ? s.replace(/^0+(?=\d)/, "") : s;
   return (
     <span className={"logo l" + s} aria-hidden="true">
       {code}
