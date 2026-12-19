@@ -67,6 +67,7 @@ export function Indices({
   online: boolean;
 }) {
   const url = endpoint;
+  const [backup, setBackup] = useState<Record<string, Snapshot>>({});
   const [live, setLive] = useState<Record<string, Snapshot>>({});
   const [busy, spin] = useState(false),
     [retry, refresh] = useState(0),
@@ -127,6 +128,22 @@ export function Indices({
     [edit, choose] = useState(-1),
     [loading, wait] = useState(true);
   useEffect(() => {
+    request(import.meta.env.BASE_URL + "market-session.json")
+      .then((data) => {
+        const values: Record<string, Snapshot> = {};
+        for (const id of Object.keys(defaults)) {
+          const r = snapshot.safeParse(data?.[id]);
+          if (r.success && r.data.at <= Date.now() + 60000)
+            values[id] = {
+              ...r.data,
+              delay: r.data.delay.includes("僅提供日期")
+                ? "備援盤後日資料 · 僅提供日期"
+                : "備援快照 · 非即時",
+            };
+        }
+        setBackup(values);
+      })
+      .catch(() => {});
     fetch(import.meta.env.BASE_URL + "indices.json")
       .then((r) => r.json())
       .then(load)
@@ -148,7 +165,7 @@ export function Indices({
         {!online
           ? "離線 · 已暫停更新"
           : !url
-            ? "尚未連接指數 Worker · 僅顯示盤後或手動資料"
+            ? "尚未連接指數 Worker · 使用備援或手動資料"
             : seconds
               ? "前景每 " + seconds + " 秒查詢 · 台北時間"
               : "手動更新 · 台北時間"}
@@ -168,7 +185,8 @@ export function Indices({
       <div className="index-grid">
         {items.map(({ id, label }, i) => {
           const level = levels?.find((v) => v.id === id);
-          const latest = live[id];
+          const latest =
+            (backup[id]?.at || 0) > (live[id]?.at || 0) ? backup[id] : live[id];
           const daily = quotes[id];
           const useLive =
             latest &&
@@ -194,7 +212,12 @@ export function Indices({
                 date: new Date(level.at).toLocaleString("zh-TW"),
               }
             : useLive
-              ? { ...latest, date: time.format(latest.at) }
+              ? {
+                  ...latest,
+                  date: latest.delay.includes("僅提供日期")
+                    ? new Date(latest.at).toISOString().slice(0, 10)
+                    : time.format(latest.at),
+                }
               : daily;
           return (
             <section key={i} className="card panel">
@@ -328,7 +351,9 @@ export function Indices({
                           : useLive
                             ? latest.delay
                             : "盤後日資料 · 非即時"}
-                        {!level && failed.includes(id) ? " · 更新失敗" : ""}
+                        {!level && !useLive && failed.includes(id)
+                          ? " · 更新失敗"
+                          : ""}
                         {!level &&
                         useLive &&
                         (!online || now - latest.at > 300000)

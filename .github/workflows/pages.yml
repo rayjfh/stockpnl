@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "20 9 * * 1-5"
+    - cron: "17 22 * * 1-5"
 permissions:
   contents: read
   pages: write
@@ -30,6 +31,7 @@ jobs:
         with:
           enablement: true
       - run: node scripts/indices.mjs
+      - run: node scripts/session.mjs
       - run: node scripts/taiwan.mjs
         continue-on-error: true
       - run: npm run build

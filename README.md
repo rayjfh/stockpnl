@@ -109,3 +109,9 @@ Nasdaq 的 SOX 公開快照可能延遲。若已有授權的即時資料服務�
 Cloudflare Workers Builds 連結本儲存庫 main，專案 stockpnl，根目錄建置命令 `npm run build`，部署命令 `npx wrangler deploy`。使用根目錄 wrangler.jsonc 保留 dist 網站，由 scripts/site-worker.js 處理 /api。勿使用只上傳靜態檔的部署命令。若要同時產生盤後資料，可在 build 前執行兩個行情腳本。
 
 未另設 VITE_QUOTE_WORKER 時，正式網站會先向 https://stockpnl.rayjfh917.workers.dev/api 查詢服務識別，通過後才啟用 MIS。這個 GET 不包含代號。與另行部署的 stockpnl-api 不同，此配置沿用 stockpnl 原網域，無須設定 WORKER_ORIGIN。兩個網站的本機帳本不會同步，請沿用原本記帳的網址。
+
+### 來源失敗與備援時間
+
+MIS 若回傳近期盤中快照但 z 為空缺符號，且 userDelay 為 5 至 6 秒，代理依該間隔只補查缺價代號一次。仍無成交時沿用快取或盤後資料，不用買賣掛單推算。
+
+Pages 在建置時執行 scripts/session.mjs，從獨立網路擷取大盤、台指期一般盤與夜盤及費半。market-session.json 僅含三項公開指數。自動排程為週一至週五台北時間 17:20 及翌日 06:17，實際執行可能延後。Worker 或瀏覽器會在直連失敗或舊於備援時採用有日期的快照。備援不會隨每次前景查價更新。Nasdaq 僅提供日期時，內部用美東當日 16:00 排序，介面只顯示交易日。API status 依序表示 TWSE、期交所日盤、夜盤、Nasdaq 的原始請求結果，回傳的備援資料另有標示。

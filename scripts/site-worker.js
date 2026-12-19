@@ -25,6 +25,7 @@ export default {
     return quotes.fetch(req, {
       ORIGIN: origin,
       USE_MIS: "1",
+      BACKUP_URL: "https://rayjfh.github.io/stockpnl/market-session.json",
       SOX_URL: env.SOX_URL,
       SOX_TOKEN: env.SOX_TOKEN,
     });

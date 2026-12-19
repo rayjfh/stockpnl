@@ -10,3 +10,4 @@ test-results
 *.tsv
 preview-root
 public/indices.json
+public/market-session.json

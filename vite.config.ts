@@ -26,7 +26,11 @@ export default defineConfig({
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 10000000,
-        globPatterns: ["indices.json", "**/*.{js,css,html,png,webmanifest,gz}"],
+        globPatterns: [
+          "indices.json",
+          "market-session.json",
+          "**/*.{js,css,html,png,webmanifest,gz}",
+        ],
       },
     }),
   ],

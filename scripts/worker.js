@@ -1,5 +1,5 @@
 // Personal Worker. No holdings, credentials or incoming headers are forwarded.
-async function mis(symbols) {
+async function mis(symbols, retry = true) {
   const channels = symbols.flatMap((s) =>
     ["tse", "otc"].map((m) => m + "_" + s + ".tw"),
   );
@@ -7,7 +7,7 @@ async function mis(symbols) {
     "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=" +
     encodeURIComponent(channels.join("|")) +
     "&json=1&delay=0";
-  const j = await json(url);
+  const j = await json(url, { timeout: retry ? 4200 : 3500 });
   if (j.rtcode !== "0000" || !Array.isArray(j.msgArray)) return [];
   const quotes = new Map();
   const positive = (v) => /^\d+(\.\d+)?$/.test(v) && Number(v) > 0;
@@ -45,6 +45,29 @@ async function mis(symbols) {
     }))
       if (positive(v)) q[k] = String(v);
     quotes.set(r.c, q);
+  }
+  const wait = Number(j.userDelay);
+  if (retry && wait >= 5000 && wait <= 6000) {
+    const missing = symbols.filter(
+      (s) =>
+        !quotes.has(s) &&
+        j.msgArray.some(
+          (r) =>
+            r.c === s &&
+            r.z === "-" &&
+            r.t >= "09:00:00" &&
+            r.t < "13:30:00" &&
+            Math.abs(taipei(r.d || "", r.t) - Date.now()) < 60000,
+        ),
+    );
+    if (missing.length) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        for (const q of await mis(missing, false)) quotes.set(q.s, q);
+      } catch {
+        /* Keep first batch. */
+      }
+    }
   }
   return [...quotes.values()];
 }
@@ -160,9 +183,12 @@ function taipei(d, t) {
     d.replace(/(....)(..)(..)/, "$1-$2-$3") + "T" + t + "+08:00",
   );
 }
-async function json(url, opts = {}) {
+async function json(url, { timeout, ...opts } = {}) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8500);
+  const timer = setTimeout(
+    () => controller.abort(),
+    timeout ?? (opts.cf ? 4000 : 8500),
+  );
   try {
     const r = await fetch(url, {
       ...opts,
@@ -180,9 +206,9 @@ async function json(url, opts = {}) {
     clearTimeout(timer);
   }
 }
-async function taiex() {
+async function taiex(read) {
   const r = (
-    await json(
+    await read(
       "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_t00.tw&json=1&delay=0",
     )
   ).msgArray.find((r) => r.c === "t00");
@@ -198,8 +224,8 @@ async function taiex() {
     "行情快照 · 延遲未定",
   );
 }
-async function tx(night) {
-  const a = await json("https://mis.taifex.com.tw/futures/api/getQuoteList", {
+async function tx(night, read) {
+  const a = await read("https://mis.taifex.com.tw/futures/api/getQuoteList", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -238,7 +264,11 @@ async function tx(night) {
   );
 }
 function eastern(value) {
-  const wall = Date.parse(value.replace(/ ET$/, " GMT"));
+  // Date-only Nasdaq responses identify a trading day, not a midnight trade.
+  const dayOnly = /^[A-Za-z]{3} \d{1,2}, \d{4}$/.test(value);
+  const wall = Date.parse(
+    dayOnly ? value + " 16:00 GMT" : value.replace(/ ET$/, " GMT"),
+  );
   if (!Number.isFinite(wall)) return NaN;
   const local = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
@@ -249,10 +279,10 @@ function eastern(value) {
     (new Date(wall).getUTCHours() - Number(local.format(wall)) + 24) % 24;
   return wall + offset * 3600000;
 }
-async function sox(env) {
+async function sox(env, read) {
   if (env.SOX_URL?.startsWith("https://")) {
     try {
-      const q = await json(
+      const q = await read(
         env.SOX_URL,
         env.SOX_TOKEN
           ? { headers: { Authorization: "Bearer " + env.SOX_TOKEN } }
@@ -273,7 +303,7 @@ async function sox(env) {
     }
   }
   const r = (
-    await json("https://api.nasdaq.com/api/quote/SOX/info?assetclass=index")
+    await read("https://api.nasdaq.com/api/quote/SOX/info?assetclass=index")
   ).data.primaryData;
   return point(
     "PHLX Semiconductor",
@@ -282,13 +312,17 @@ async function sox(env) {
     clean(r.netChange),
     clean(r.percentageChange),
     eastern(r.lastTradeTimestamp),
-    r.isRealTime === true ? "即時來源" : "延遲報價 · 分鐘數未提供",
+    !r.lastTradeTimestamp.includes(":")
+      ? "盤後日資料 · 僅提供日期"
+      : r.isRealTime === true
+        ? "即時來源"
+        : "延遲報價 · 分鐘數未提供",
   );
 }
-async function indices(env) {
+export async function indices(env, read = json) {
   const status = [];
   const [TAIEX, day, night, SOX] = await Promise.all(
-    [taiex(), tx(false), tx(true), sox(env)].map((p, i) =>
+    [taiex(read), tx(false, read), tx(true, read), sox(env, read)].map((p, i) =>
       p
         .then((q) => {
           status[i] = q ? "ok" : "empty";
@@ -300,10 +334,40 @@ async function indices(env) {
         }),
     ),
   );
-  return {
+  const result = {
     status,
     TAIEX,
     TX: (night?.at || 0) > (day?.at || 0) ? night : day,
     SOX,
   };
+  if (env.BACKUP_URL && (!result.TX || !SOX || !TAIEX || !night || !day)) {
+    try {
+      const backup = await json(env.BACKUP_URL, { cf: { cacheTtl: 60 } });
+      for (const id of ["TAIEX", "TX", "SOX"]) {
+        const q = backup[id];
+        if (
+          !q ||
+          typeof q.name !== "string" ||
+          typeof q.source !== "string" ||
+          q.at <= (result[id]?.at || 0)
+        )
+          continue;
+        const v = point(
+          q.name,
+          q.source,
+          q.price,
+          q.change,
+          q.percent,
+          q.at,
+          q.delay?.includes("僅提供日期")
+            ? "備援盤後日資料 · 僅提供日期"
+            : "備援快照 · 非即時",
+        );
+        if (v) result[id] = v;
+      }
+    } catch {
+      /* Keep independently verified quotes. */
+    }
+  }
+  return result;
 }

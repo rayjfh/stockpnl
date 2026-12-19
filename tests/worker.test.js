@@ -162,3 +162,81 @@ it("網站首頁與行情 API 分流、來源限制及自動偵測", async () =>
     ).status,
   ).toBe(400);
 });
+it("上游 520 以有時間標記的夜盤備援補值", async () => {
+  const at = Date.parse("2025-07-16T04:59:59+08:00");
+  const backup = {
+    TX: {
+      name: "近月 夜盤",
+      source: "TAIFEX MIS",
+      price: 23000,
+      change: 20,
+      percent: 0.09,
+      at,
+    },
+    SOX: { price: -1 },
+  };
+  vi.stubGlobal("fetch", async (url) =>
+    url.endsWith("session.json")
+      ? Response.json(backup)
+      : new Response(null, { status: 520 }),
+  );
+  try {
+    const res = await site.fetch(
+      new Request("https://stockpnl.rayjfh917.workers.dev/api", {
+        method: "POST",
+        headers: { Origin: "https://rayjfh.github.io" },
+        body: '{"indices":true}',
+      }),
+      {},
+    );
+    const j = await res.json();
+    expect(j.TX).toMatchObject({
+      at,
+      price: 23000,
+      delay: "備援快照 · 非即時",
+    });
+    expect(j.SOX).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+it("個股缺價等待 MIS 快照間隔後只補查缺價代號", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2025-07-15T10:10:00+08:00"));
+  const row = { d: "20250715", t: "10:10:00" };
+  const upstream = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        rtcode: "0000",
+        userDelay: 5000,
+        msgArray: [
+          { ...row, c: "2330", z: "-" },
+          { ...row, c: "0050", z: "50" },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        rtcode: "0000",
+        msgArray: [{ ...row, c: "2330", z: "999", t: "10:10:05" }],
+      }),
+    );
+  vi.stubGlobal("fetch", upstream);
+  try {
+    const result = worker.fetch(
+      new Request("https://a.example", {
+        method: "POST",
+        headers: { Origin: "https://a.example" },
+        body: '{"symbols":["2330","0050"]}',
+      }),
+      { ORIGIN: "https://a.example" },
+    );
+    await vi.advanceTimersByTimeAsync(5200);
+    expect(await (await result).json()).toHaveLength(2);
+    expect(upstream.mock.calls[1][0]).not.toContain("0050");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
