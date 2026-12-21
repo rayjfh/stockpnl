@@ -32,7 +32,7 @@ BASE_PATH=/stockpnl/ npx vite preview
 ## 行情、時間與授權
 
 - [證交所個股日成交](https://data.gov.tw/dataset/11549) 及 [櫃買中心收盤行情](https://data.gov.tw/dataset/11371) 為盤後資料。依各資料集的[政府資料開放授權條款](https://data.gov.tw/license)標示來源。採用 [TWSE OpenAPI](https://openapi.twse.com.tw/) 和 [TPEx OpenAPI](https://www.tpex.org.tw/openapi/) 的日行情。上線前核對端點當期使用條款，開放日資料不代表取得即時交易資訊的轉授權。
-- 實測兩端點的 Origin 請求未見 Access-Control-Allow-Origin。以 Node 建置腳本各取整批一次，失敗最多重試兩次，不在瀏覽器直接跨域輪詢。尚未確認官方數字配額。預設 Actions 平日台北 17:20 部署，可能排隊或漏執行。行情日期採原資料日期搭配正常收盤時間 13:30，並非最後成交秒數。昨收依收盤減漲跌推算，特殊日可能是調整後參考價。無成交、未知代號或檔案失敗時可能缺值。兩個端點各自容錯，下載中斷的檔案不自動發布。可將兩份完整原始 JSON 路徑依序當作腳本參數。
+- 實測兩端點的 Origin 請求未見 Access-Control-Allow-Origin。以 Node 建置腳本各取整批一次，失敗最多重試兩次，不在瀏覽器直接跨域輪詢。尚未確認官方數字配額。預設 Actions 在平日多個時段部署，可能排隊或漏執行。行情日期採原資料日期搭配正常收盤時間 13:30，並非最後成交秒數。昨收依收盤減漲跌推算，特殊日可能是調整後參考價。無成交、未知代號或檔案失敗時可能缺值。兩個端點各自容錯，下載中斷的檔案不自動發布。可將兩份完整原始 JSON 路徑依序當作腳本參數。
 - 預設 30 秒檢查，盤後整批檔最短自動下載間隔 10 分鐘，手動更新可立即重抓。日行情逾 24 小時、其餘行情逾 5 分鐘提示過期。時間表僅估算平日一般交易時段，不辨識假日、提早收市、熔斷與盤前盤後。依台北日期計算，畫面報價時間以裝置時區顯示。
 - 選用 Worker 時，在個人 Cloudflare Worker 部署 scripts/worker.js，設定 ORIGIN 為 Pages 原點（無路徑與尾斜線），TW_URL 為已發布的完整 tw.json 網址，FUGLE_KEY 僅設在 Worker Secret。GitHub Repository Variables 的 VITE_QUOTE_WORKER 設為 HTTPS workers.dev 完整網址，重新建置。只送 POST JSON 的 symbols 字串陣列，無股數、成本、相片或交易。行情商會知道被查代號，Worker 會接觸來源 IP。請關閉請求記錄並自行配置存取控制和速率限制。Origin 檢查不等同身分驗證，請勿將個人授權服務開放給他人。沒有代建服務或註冊帳號。
 - 未設定代理且未啟用富果直連時不送出代號。MarketDataProvider 可另接已授權的盤中來源，傳回 Quote 陣列，價格為十進位字串，at 為 UTC ISO 時間，delay 明示延遲。自訂網域需同步收窄或調整 index.html 的 connect-src。
@@ -84,7 +84,7 @@ TradingView Lightweight Charts™ Copyright © TradingView, Inc. [TradingView](h
 
 「市場指數」取代交易紀錄頁。點卡片的「修改」可以切換來源、重新命名或填入手動點位與比較基準。清空點位並儲存就會回到日資料。「恢復預設指數」會確認是否一併移除手動數值。卡片配置屬本機顯示偏好，手動數值按指數代號寫入 StockPnLDB v3 的 indexLevels，納入 JSON 備份。這些點位不影響持股報價或損益。
 
-Pages 建置時用 scripts/indices.mjs 產生 indices.json。預設平日台北時間 17:20 排程，實際執行可能延後。各來源的交易日不同，失敗時顯示暫無資料。台指期為一般盤最近到期 TX 合約，換月可能有跳空。來源如下。
+Pages 建置時用 scripts/indices.mjs 產生 indices.json。預設平日多個時段排程，實際執行可能延後。各來源的交易日不同，失敗時顯示暫無資料。台指期為一般盤最近到期 TX 合約，換月可能有跳空。來源如下。
 
 - [TWSE 每日收盤行情](https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX)
 - [TAIFEX 期貨每日行情](https://openapi.taifex.com.tw/v1/DailyMarketReportFut)
@@ -114,4 +114,4 @@ Cloudflare Workers Builds 連結本儲存庫 main，專案 stockpnl，根目錄�
 
 MIS 若回傳近期盤中快照但 z 為空缺符號，且 userDelay 為 5 至 6 秒，代理依該間隔只補查缺價代號一次。仍無成交時沿用快取或盤後資料，不用買賣掛單推算。
 
-Pages 在建置時執行 scripts/session.mjs，從獨立網路擷取大盤、台指期一般盤與夜盤及費半。market-session.json 僅含三項公開指數。自動排程為週一至週五台北時間 17:20 及翌日 06:17，實際執行可能延後。Worker 或瀏覽器會在直連失敗或舊於備援時採用有日期的快照。備援不會隨每次前景查價更新。Nasdaq 僅提供日期時，內部用美東當日 16:00 排序，介面只顯示交易日。API status 依序表示 TWSE、期交所日盤、夜盤、Nasdaq 的原始請求結果，回傳的備援資料另有標示。
+Pages 在建置時執行 scripts/session.mjs，從獨立網路擷取大盤、台指期一般盤與夜盤及費半。market-session.json 僅含三項公開指數。排程涵蓋台指期日盤、夜盤、美股盤中，以及翌日收盤後。GitHub Actions 可能延後或略過排程。Worker 或瀏覽器會在直連失敗或舊於備援時採用有日期的快照。備援會隨部署更新。瀏覽器把最近一次有效查詢結果存入 IndexedDB，即使查詢失敗或重新開啟，也能顯示取得的時間。Nasdaq 僅提供日期時，內部用美東當日 16:00 排序，介面只顯示交易日。API status 依序表示 TWSE、期交所日盤、夜盤、Nasdaq 的原始請求結果，回傳的備援資料另有標示。

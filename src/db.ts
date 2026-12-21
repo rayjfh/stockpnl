@@ -31,7 +31,21 @@ const indexLevel = z
     at: z.iso.datetime(),
   })
   .strict();
+export const indexSnapshot = z.object({
+  name: z.string(),
+  source: z.string(),
+  price: z.number().positive(),
+  change: z.number(),
+  percent: z.number(),
+  at: z.number().positive(),
+  delay: z.string(),
+});
+export type IndexSnapshot = z.infer<typeof indexSnapshot>;
+const cachedIndex = indexSnapshot.extend({
+  id: z.enum(["TAIEX", "TX", "SOX"]),
+});
 export class Database extends Dexie {
+  indexCache!: Table<z.infer<typeof cachedIndex>, string>;
   indexLevels!: Table<z.infer<typeof indexLevel>, string>;
   portfolios!: Table<z.infer<typeof portfolio>, string>;
   holdings!: Table<Entry, string>;
@@ -54,6 +68,7 @@ export class Database extends Dexie {
           }),
       );
     this.version(3).stores({ indexLevels: "id" });
+    this.version(4).stores({ indexCache: "id" });
   }
 }
 export const db = new Database();
@@ -138,7 +153,8 @@ export async function remove(e: Entry) {
 }
 const backup = z
   .object({
-    version: z.union([z.literal(2), z.literal(3)]),
+    version: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+    indexCache: cachedIndex.array().default([]),
     indexLevels: indexLevel.array().default([]),
     portfolios: portfolio.array().min(1),
     holdings: backupEntry.array(),
@@ -152,7 +168,7 @@ const backup = z
 export function dump() {
   return db.transaction("r", db.tables, async () =>
     Object.fromEntries([
-      ["version", 3],
+      ["version", 4],
       ...(await Promise.all(
         db.tables.map(async (t) => [t.name, await t.toArray()]),
       )),
@@ -170,7 +186,8 @@ export async function restore(data: unknown) {
   validate([...b.holdings, ...b.transactions]);
   await db.transaction("rw", db.tables, async () => {
     for (const t of db.tables) {
-      const rows = b[t.name as keyof typeof schema | "indexLevels"];
+      const rows =
+        b[t.name as keyof typeof schema | "indexLevels" | "indexCache"];
       for (const row of rows)
         if ("p" in row && !ids.has(row.p)) throw Error("組合遺失");
       await t.clear();

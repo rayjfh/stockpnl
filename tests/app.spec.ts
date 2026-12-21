@@ -383,9 +383,11 @@ test("手機市場指數修改、重開與還原", async ({ page }) => {
   );
 });
 test("指數代理僅查公開市場，顯示夜盤及延遲", async ({ page }) => {
+  let unavailable = false;
   await page.goto("./");
   await page.route("https://demo.test.workers.dev/**", (route) => {
     expect(route.request().postDataJSON()).toEqual({ indices: true });
+    if (unavailable) return route.abort();
     const base = {
       price: 23001,
       at: Date.now(),
@@ -411,6 +413,33 @@ test("指數代理僅查公開市場，顯示夜盤及延遲", async ({ page }) 
   await page.getByText("市場指數").click();
   await expect(page.locator(".index-grid")).toContainText("近月 夜盤");
   await expect(page.locator(".index-grid")).toContainText("延遲報價");
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const request = indexedDB.open("StockPnLDB");
+        const database = await new Promise<IDBDatabase>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        try {
+          return await new Promise<number>((resolve, reject) => {
+            const count = database
+              .transaction("indexCache")
+              .objectStore("indexCache")
+              .count();
+            count.onsuccess = () => resolve(count.result);
+            count.onerror = () => reject(count.error);
+          });
+        } finally {
+          database.close();
+        }
+      }),
+    )
+    .toBe(2);
+  unavailable = true;
+  await page.reload();
+  await page.getByText("市場指數").click();
+  await expect(page.locator(".index-grid")).toContainText("近月 夜盤");
   await page.context().setOffline(true);
   await expect(
     page.getByText("離線 · 已暫停更新", { exact: false }).first(),

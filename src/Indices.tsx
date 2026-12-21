@@ -1,22 +1,12 @@
 import { endpoint, request } from "./market";
-import { z } from "zod";
-const snapshot = z.object({
-  name: z.string(),
-  source: z.string(),
-  price: z.number().positive(),
-  change: z.number(),
-  percent: z.number(),
-  at: z.number().positive(),
-  delay: z.string(),
-});
-type Snapshot = z.infer<typeof snapshot>;
+import { db, indexSnapshot, type IndexSnapshot } from "./db";
+const ids = ["TAIEX", "TX", "SOX"] as const;
 const time = new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei",
   dateStyle: "short",
   timeStyle: "medium",
   hourCycle: "h23",
 });
-import { db } from "./db";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState, useEffect } from "react";
 type Item = {
@@ -67,16 +57,13 @@ export function Indices({
   online: boolean;
 }) {
   const url = endpoint;
-  const [backup, setBackup] = useState<Record<string, Snapshot>>({});
-  const [live, setLive] = useState<Record<string, Snapshot>>({});
+  const [backup, setBackup] = useState<Record<string, IndexSnapshot>>({});
+  const [live, setLive] = useState<Record<string, IndexSnapshot>>({});
   const [busy, spin] = useState(false),
     [retry, refresh] = useState(0),
     [failed, fail] = useState<string[]>([]),
     [now, tick] = useState(Date.now);
-  useEffect(() => {
-    setLive({});
-    fail([]);
-  }, [url]);
+  const cached = useLiveQuery(() => db.indexCache.toArray());
   useEffect(() => {
     let active = true,
       running = false;
@@ -88,13 +75,30 @@ export function Indices({
       try {
         const result = await request(url, { indices: true }).catch(() => null);
         if (!active) return;
-        const fresh: Record<string, Snapshot> = {};
-        for (const id of Object.keys(defaults)) {
-          const parsed = snapshot.safeParse(result?.[id]);
+        const fresh: Record<string, IndexSnapshot> = {};
+        for (const id of ids) {
+          const parsed = indexSnapshot.safeParse(result?.[id]);
           if (parsed.success && parsed.data.at <= Date.now() + 60000)
             fresh[id] = parsed.data;
         }
-        fail(Object.keys(defaults).filter((k) => !fresh[k]));
+        fail(
+          ids.filter((id) => !fresh[id] || fresh[id].delay.includes("備援")),
+        );
+        void db
+          .transaction("rw", db.indexCache, async () => {
+            for (const id of ids) {
+              const value = fresh[id];
+              if (!value) continue;
+              const previous = await db.indexCache.get(id);
+              if (
+                !previous ||
+                value.at > previous.at ||
+                (value.at === previous.at && !value.delay.includes("備援"))
+              )
+                await db.indexCache.put({ id, ...value });
+            }
+          })
+          .catch(() => {});
         setLive((previous) => {
           const next = { ...previous };
           for (const [key, value] of Object.entries(fresh))
@@ -128,11 +132,21 @@ export function Indices({
     [edit, choose] = useState(-1),
     [loading, wait] = useState(true);
   useEffect(() => {
-    request(import.meta.env.BASE_URL + "market-session.json")
+    let active = true;
+    function loadFile(name: string) {
+      const path = import.meta.env.BASE_URL + name;
+      // The plain path remains available from the service worker offline.
+      return online
+        ? request(path + "?latest=1", undefined, 4000).catch(() =>
+            request(path),
+          )
+        : request(path);
+    }
+    loadFile("market-session.json")
       .then((data) => {
-        const values: Record<string, Snapshot> = {};
+        const values: Record<string, IndexSnapshot> = {};
         for (const id of Object.keys(defaults)) {
-          const r = snapshot.safeParse(data?.[id]);
+          const r = indexSnapshot.safeParse(data?.[id]);
           if (r.success && r.data.at <= Date.now() + 60000)
             values[id] = {
               ...r.data,
@@ -141,15 +155,21 @@ export function Indices({
                 : "備援快照 · 非即時",
             };
         }
-        setBackup(values);
+        if (active) setBackup(values);
       })
       .catch(() => {});
-    fetch(import.meta.env.BASE_URL + "indices.json")
-      .then((r) => r.json())
-      .then(load)
-      .catch(() => load({}))
-      .finally(() => wait(false));
-  }, []);
+    loadFile("indices.json")
+      .then((data) => {
+        if (active) load(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) wait(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [online, retry]);
   const choices = {
     ...Object.fromEntries(Object.entries(quotes).map(([k, v]) => [k, v.name])),
     ...defaults,
@@ -169,10 +189,10 @@ export function Indices({
             : seconds
               ? "前景每 " + seconds + " 秒查詢 · 台北時間"
               : "手動更新 · 台北時間"}
-        {url && (
+        {online && (
           <button
             className="outline"
-            disabled={busy || !online}
+            disabled={busy}
             onClick={() => refresh((n) => n + 1)}
           >
             {busy ? "查詢中…" : "更新指數"}
@@ -185,8 +205,13 @@ export function Indices({
       <div className="index-grid">
         {items.map(({ id, label }, i) => {
           const level = levels?.find((v) => v.id === id);
-          const latest =
-            (backup[id]?.at || 0) > (live[id]?.at || 0) ? backup[id] : live[id];
+          const latest = [
+            live[id],
+            cached?.find((q) => q.id === id),
+            backup[id],
+          ]
+            .filter((q): q is IndexSnapshot => !!q && q.at <= now + 60000)
+            .sort((a, b) => b.at - a.at)[0];
           const daily = quotes[id];
           const useLive =
             latest &&
@@ -351,8 +376,8 @@ export function Indices({
                           : useLive
                             ? latest.delay
                             : "盤後日資料 · 非即時"}
-                        {!level && !useLive && failed.includes(id)
-                          ? " · 更新失敗"
+                        {!level && online && failed.includes(id)
+                          ? " · 即時查詢未取得新資料"
                           : ""}
                         {!level &&
                         useLive &&

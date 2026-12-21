@@ -285,8 +285,11 @@ async function sox(env, read) {
       const q = await read(
         env.SOX_URL,
         env.SOX_TOKEN
-          ? { headers: { Authorization: "Bearer " + env.SOX_TOKEN } }
-          : {},
+          ? {
+              headers: { Authorization: "Bearer " + env.SOX_TOKEN },
+              timeout: 3000,
+            }
+          : { timeout: 3000 },
       );
       const v = point(
         "PHLX Semiconductor",
@@ -305,13 +308,18 @@ async function sox(env, read) {
   let r;
   try {
     r = (
-      await read("https://api.nasdaq.com/api/quote/SOX/info?assetclass=index")
+      await read("https://api.nasdaq.com/api/quote/SOX/info?assetclass=index", {
+        timeout: 5000,
+      })
     ).data.primaryData;
     if (!r?.lastTradeTimestamp || !(clean(r.lastSalePrice) > 0)) throw Error();
   } catch (err) {
-    if (read === json) throw err;
+    if (err?.message === "HTTP520" && read === json) throw err;
     const c = (
-      await read("https://api.nasdaq.com/api/quote/SOX/chart?assetclass=index")
+      await read(
+        "https://api.nasdaq.com/api/quote/SOX/chart?assetclass=index",
+        { timeout: 3000 },
+      )
     ).data;
     if (c?.symbol !== "SOX") throw Error();
     r = { ...c, lastTradeTimestamp: c.timeAsOf };
@@ -332,6 +340,9 @@ async function sox(env, read) {
 }
 export async function indices(env, read = json) {
   const status = [];
+  const backupRequest = env.BACKUP_URL
+    ? json(env.BACKUP_URL, { cf: { cacheTtl: 60 } }).catch(() => null)
+    : null;
   const [TAIEX, day, night, SOX] = await Promise.all(
     [taiex(read), tx(false, read), tx(true, read), sox(env, read)].map((p, i) =>
       p
@@ -351,33 +362,29 @@ export async function indices(env, read = json) {
     TX: (night?.at || 0) > (day?.at || 0) ? night : day,
     SOX,
   };
-  if (env.BACKUP_URL && (!result.TX || !SOX || !TAIEX || !night || !day)) {
-    try {
-      const backup = await json(env.BACKUP_URL, { cf: { cacheTtl: 60 } });
-      for (const id of ["TAIEX", "TX", "SOX"]) {
-        const q = backup[id];
-        if (
-          !q ||
-          typeof q.name !== "string" ||
-          typeof q.source !== "string" ||
-          q.at <= (result[id]?.at || 0)
-        )
-          continue;
-        const v = point(
-          q.name,
-          q.source,
-          q.price,
-          q.change,
-          q.percent,
-          q.at,
-          q.delay?.includes("僅提供日期")
-            ? "備援盤後日資料 · 僅提供日期"
-            : "備援快照 · 非即時",
-        );
-        if (v) result[id] = v;
-      }
-    } catch {
-      /* Keep independently verified quotes. */
+  const backup = await backupRequest;
+  if (backup) {
+    for (const id of ["TAIEX", "TX", "SOX"]) {
+      const q = backup[id];
+      if (
+        !q ||
+        typeof q.name !== "string" ||
+        typeof q.source !== "string" ||
+        q.at <= (result[id]?.at || 0)
+      )
+        continue;
+      const v = point(
+        q.name,
+        q.source,
+        q.price,
+        q.change,
+        q.percent,
+        q.at,
+        String(q.delay || "").includes("僅提供日期")
+          ? "備援盤後日資料 · 僅提供日期"
+          : "備援快照 · 非即時",
+      );
+      if (v) result[id] = v;
     }
   }
   return result;

@@ -4,7 +4,11 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: "20 9 * * 1-5"
+    # Spread backup captures across Taipei daytime, night and US market hours.
+    - cron: "33 1 * * 1-5"
+    - cron: "39 7 * * 1-5"
+    - cron: "6 15 * * 1-5"
+    - cron: "49 18 * * 1-5"
     - cron: "17 22 * * 1-5"
 permissions:
   contents: read
@@ -23,17 +27,21 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run check && npm run lint && npm test
-      - run: npx playwright install --with-deps chromium
-      - run: BASE_PATH=/stockpnl/ npm run build && npm run e2e
+      - if: github.event_name != 'schedule'
+        run: npm run check && npm run lint && npm test
+      - if: github.event_name != 'schedule'
+        run: npx playwright install --with-deps chromium
+      - if: github.event_name != 'schedule'
+        run: BASE_PATH=/stockpnl/ npm run build && npm run e2e
       - uses: actions/configure-pages@v5
         id: pages
         with:
           enablement: true
-      - run: node scripts/indices.mjs
-      - run: node scripts/session.mjs
-      - run: node scripts/taiwan.mjs
-        continue-on-error: true
+      - run: |
+          node scripts/indices.mjs &
+          node scripts/taiwan.mjs &
+          wait
+          node scripts/session.mjs
       - run: npm run build
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
