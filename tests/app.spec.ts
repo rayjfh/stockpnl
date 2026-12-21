@@ -200,6 +200,7 @@ test("深色庫存雙行分欄", async ({ page }) => {
   await expect(page.getByLabel("截圖市價").first()).toHaveValue("80.25");
 });
 test("TSV 人工確認後連接盤中報價並重算", async ({ page }) => {
+  await page.route("**/tw.json", (route) => route.fulfill({ json: [] }));
   await page.goto("./");
   await page.getByLabel("匯入截圖").click();
   await page.locator('input[accept=".tsv"]').setInputFiles({
@@ -209,6 +210,9 @@ test("TSV 人工確認後連接盤中報價並重算", async ({ page }) => {
   });
   await page.getByText("確認儲存").click();
   await expect(page.locator(".row")).toHaveCount(1);
+  await expect(
+    page.getByText("部分代號無行情，保留快取或手動價"),
+  ).toBeVisible();
   const sent: string[] = [];
   await page.route("https://stock.example.workers.dev/**", (route) => {
     sent.push(route.request().postData() || "");
