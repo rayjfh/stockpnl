@@ -1,3 +1,4 @@
+import { MarketOverview, marketOverview } from "./MarketOverview";
 import { endpoint, request } from "./market";
 import { db, indexSnapshot, type IndexSnapshot } from "./db";
 const ids = ["TAIEX", "TX", "SOX"] as const;
@@ -57,6 +58,8 @@ export function Indices({
   online: boolean;
 }) {
   const url = endpoint;
+  const [overview, setOverview] = useState(() => marketOverview.parse({}));
+  const [overviewLoading, setOverviewLoading] = useState(true);
   const [backup, setBackup] = useState<Record<string, IndexSnapshot>>({});
   const [live, setLive] = useState<Record<string, IndexSnapshot>>({});
   const [busy, spin] = useState(false),
@@ -142,6 +145,16 @@ export function Indices({
           )
         : request(path);
     }
+    setOverviewLoading(true);
+    loadFile("market-overview.json")
+      .then((data) => {
+        const parsed = marketOverview.safeParse(data);
+        if (active && parsed.success) setOverview(parsed.data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setOverviewLoading(false);
+      });
     loadFile("market-session.json")
       .then((data) => {
         const values: Record<string, IndexSnapshot> = {};
@@ -179,6 +192,36 @@ export function Indices({
     set(next);
     choose(-1);
   }
+  function current(id: string) {
+    const latest = [live[id], cached?.find((q) => q.id === id), backup[id]]
+      .filter((q): q is IndexSnapshot => !!q && q.at <= now + 60000)
+      .sort((a, b) => b.at - a.at)[0];
+    const daily = quotes[id];
+    const useLive =
+      latest &&
+      (!daily ||
+        latest.at >=
+          Date.parse(
+            daily.date +
+              (id === "SOX"
+                ? "T16:00:00-04:00"
+                : id === "TX"
+                  ? "T13:45:00+08:00"
+                  : "T13:30:00+08:00"),
+          ));
+    return { latest, daily, useLive };
+  }
+  function overviewQuote(id: string) {
+    const { latest, daily, useLive } = current(id);
+    return useLive
+      ? {
+          ...latest,
+          date: latest.delay.includes("僅提供日期")
+            ? new Date(latest.at).toISOString().slice(0, 10)
+            : time.format(latest.at),
+        }
+      : daily;
+  }
   return (
     <section>
       <div className="status">
@@ -202,29 +245,17 @@ export function Indices({
       <div className="status">
         台指期近月日夜盤依最新成交切換。費半依來源標示延遲。
       </div>
+      <MarketOverview
+        data={overview}
+        taiex={overviewQuote("TAIEX")}
+        futures={overviewQuote("TX")}
+        loading={overviewLoading || loading}
+      />
+      <h2 className="index-custom-title">自訂追蹤指數</h2>
       <div className="index-grid">
         {items.map(({ id, label }, i) => {
           const level = levels?.find((v) => v.id === id);
-          const latest = [
-            live[id],
-            cached?.find((q) => q.id === id),
-            backup[id],
-          ]
-            .filter((q): q is IndexSnapshot => !!q && q.at <= now + 60000)
-            .sort((a, b) => b.at - a.at)[0];
-          const daily = quotes[id];
-          const useLive =
-            latest &&
-            (!daily ||
-              latest.at >=
-                Date.parse(
-                  daily.date +
-                    (id === "SOX"
-                      ? "T16:00:00-04:00"
-                      : id === "TX"
-                        ? "T13:45:00+08:00"
-                        : "T13:30:00+08:00"),
-                ));
+          const { latest, daily, useLive } = current(id);
           const q = level
             ? {
                 price: level.price,

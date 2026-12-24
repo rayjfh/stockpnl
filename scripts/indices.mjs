@@ -1,3 +1,4 @@
+import { writeMarketOverview } from "./market-overview.mjs";
 import { observations } from "./fred.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -32,12 +33,13 @@ async function load(url, parse) {
       ],
       { maxBuffer: 16000000 },
     );
-    parse(stdout);
+    await parse(stdout);
   } catch {
     console.warn("無法取得", url);
   }
 }
 await Promise.all([
+  writeMarketOverview(load),
   load("https://openapi.twse.com.tw/v1/exchangeReport/MI_INDEX", (s) => {
     for (const r of JSON.parse(s)) {
       const name = r.指數;

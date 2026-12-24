@@ -11,3 +11,5 @@ test-results
 preview-root
 public/indices.json
 public/market-session.json
+
+public/market-overview.json

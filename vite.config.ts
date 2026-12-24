@@ -36,6 +36,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 10000000,
         globPatterns: [
           "indices.json",
+          "market-overview.json",
           "market-session.json",
           "**/*.{js,css,html,png,webmanifest,gz}",
         ],

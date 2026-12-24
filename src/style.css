@@ -1341,3 +1341,106 @@ dialog {
   background: var(--card);
   margin: 6px 0 14px;
 }
+
+.market-overview {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0 28px;
+}
+.market-overview h2,
+.index-custom-title {
+  font-size: 21px;
+  font-weight: 700;
+}
+.index-custom-title {
+  margin-bottom: 12px;
+}
+.overview-quotes,
+.overview-pair,
+.overview-values {
+  display: grid;
+  gap: 10px;
+}
+.overview-quotes,
+.overview-values {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.overview-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.overview-tile {
+  min-width: 0;
+}
+.overview-tile-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.overview-tile h3,
+.overview-tile dd {
+  font-weight: 650;
+}
+.overview-tile strong {
+  font-size: clamp(16px, 3.5vw, 25px);
+  font-weight: 720;
+}
+.overview-tile small,
+.overview-muted,
+.overview-values dt {
+  color: var(--muted);
+}
+.overview-values {
+  margin-top: 10px;
+  padding: 8px 0;
+}
+.overview-meter,
+.overview-history {
+  display: flex;
+  overflow: hidden;
+}
+.overview-meter {
+  border-radius: 6px;
+  height: 7px;
+}
+.overview-meter i {
+  background: var(--muted);
+}
+.overview-meter .up {
+  background: var(--red);
+}
+.overview-meter .down {
+  background: var(--green);
+}
+.overview-history {
+  height: 24px;
+  gap: 3px;
+  align-items: end;
+  max-width: 170px;
+  margin-top: 8px;
+}
+.overview-history i {
+  flex: 1;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+}
+.overview-tile meter {
+  display: block;
+  width: 100%;
+  accent-color: var(--accent);
+}
+@media (max-width: 540px) {
+  .overview-quotes .overview-tile,
+  .overview-pair .overview-tile {
+    padding: 10px;
+  }
+  .overview-quotes {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .overview-quotes small {
+    overflow-wrap: anywhere;
+  }
+}
