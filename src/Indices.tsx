@@ -246,6 +246,8 @@ export function Indices({
         台指期近月日夜盤依最新成交切換。費半依來源標示延遲。
       </div>
       <MarketOverview
+        online={online}
+        retry={retry}
         data={overview}
         taiex={overviewQuote("TAIEX")}
         futures={overviewQuote("TX")}

@@ -1,3 +1,4 @@
+import { Margin } from "./Margin";
 import { type ReactNode } from "react";
 import { z } from "zod";
 
@@ -8,6 +9,7 @@ const quote = dated.extend({
   percent: z.number().nullable(),
 });
 export const marketOverview = z.object({
+  margin: z.unknown().optional(),
   otc: quote.optional(),
   breadth: dated
     .extend({
@@ -84,11 +86,15 @@ function History({ values }: { values: number[] }) {
 
 export function MarketOverview({
   data,
+  online,
+  retry,
   taiex,
   futures,
   loading,
 }: {
   data?: z.infer<typeof marketOverview>;
+  online: boolean;
+  retry: number;
   taiex?: Quote;
   futures?: Quote;
   loading: boolean;
@@ -129,11 +135,13 @@ export function MarketOverview({
           <Tile key={label} title={label} date={quote?.date}>
             {quote ? (
               <>
-                <strong>{number.format(quote.price)}</strong>
+                <strong className={color(quote.change)}>
+                  {number.format(quote.price)}
+                </strong>
                 <p className={color(quote.change)}>
                   {quote.change === null ? "—" : signed.format(quote.change)}
                   {quote.percent !== null && (
-                    <> · {signed.format(quote.percent)}%</>
+                    <span>{signed.format(quote.percent)}%</span>
                   )}
                 </p>
                 <History values={history} />
@@ -237,6 +245,7 @@ export function MarketOverview({
           missing
         )}
       </Tile>
+      <Margin backup={data?.margin} online={online} retry={retry} />
     </section>
   );
 }

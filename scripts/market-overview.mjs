@@ -40,6 +40,12 @@ export async function writeMarketOverview(load) {
   }
   await Promise.all([
     json(
+      twse + "marginTrading/MI_MARGN?response=json&selectType=MS",
+      (report) => {
+        if (report.stat === "OK") data.margin = report;
+      },
+    ),
+    json(
       twse + "afterTrading/MI_INDEX?type=ALLBUT0999&response=json",
       (report) => {
         const day = date(report.date);

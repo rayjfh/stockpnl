@@ -1444,3 +1444,27 @@ dialog {
     overflow-wrap: anywhere;
   }
 }
+.market-overview .overview-tile {padding:16px}
+.market-overview .overview-tile p {margin:4px 0;font-size:inherit}
+.market-overview .up {color:var(--red)}
+.market-overview .down {color:var(--green)}
+.overview-tile-heading h3 {font-size:16px}
+.overview-quotes .overview-tile-heading {display:grid;gap:4px}
+.overview-quotes .overview-tile-heading small {min-height:2.8em;line-height:1.4}
+.overview-quotes p {display:flex;gap:0 6px;flex-wrap:wrap;font-weight:600}
+.overview-tile small {display:block;line-height:1.5}
+.overview-values>div {text-align:center}
+.overview-values>div+div {border-left:1px solid var(--line)}
+.margin-report table {width:100%;font-size:clamp(12px,3.5vw,16px);white-space:nowrap}
+.margin-report :is(td,th) {text-align:right;padding:10px 0;border-bottom:1px solid var(--line);font-weight:600}
+.margin-report th:first-child {text-align:left}
+.margin-report thead th {color:var(--muted);font-size:12px}
+.margin-report small {margin-top:12px}
+.margin-report a {color:var(--accent)}
+@media(max-width:540px){
+.market-overview .overview-quotes .overview-tile {padding:10px 7px}
+.overview-quotes .overview-tile-heading h3 {font-size:14px}
+.overview-quotes p span {width:100%}
+.overview-quotes .overview-tile-heading small {font-size:11px}
+.market-overview .overview-pair .overview-tile {padding:12px}
+}
