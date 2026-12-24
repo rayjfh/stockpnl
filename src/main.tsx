@@ -1,3 +1,4 @@
+import { useInstall } from "./useInstall";
 import { Indices } from "./Indices";
 import { Allocation } from "./Allocation";
 import { Check, MoveHorizontal } from "lucide-react";
@@ -93,6 +94,7 @@ function Logo({ s }: { s: string }) {
   );
 }
 function App() {
+  const install = useInstall();
   const [page, go] = useState(0),
     [dark, theme] = usePref("theme", "light"),
     [selected, choose] = usePref("portfolio", "main"),
@@ -499,7 +501,7 @@ function App() {
       <header>
         <div className="wrap bar">
           <button className="brand" onClick={() => go(0)}>
-            <img src={import.meta.env.BASE_URL + "icon192.png"} />
+            <img src={import.meta.env.BASE_URL + "stock-192.png"} />
             StockPnL
           </button>
           <nav>
@@ -886,7 +888,7 @@ function App() {
           {modal === "settings" && (
             <>
               <KeyPanel changed={() => setDirect(configured())} />
-              <Settings seconds={seconds} change={change} />
+              <Settings seconds={seconds} change={change} install={install} />
               <h3>選用代理設定（富果直連免填）</h3>
               <p>
                 連接自有 MIS 或富果 Worker 後僅傳股票代號。此處不要填 API

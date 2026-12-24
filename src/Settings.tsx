@@ -31,9 +31,11 @@ async function csv() {
   );
 }
 export function Settings({
+  install,
   seconds,
   change,
 }: {
+  install: ReturnType<typeof import("./useInstall").useInstall>;
   seconds: string;
   change: (s: string) => void;
 }) {
@@ -130,10 +132,25 @@ export function Settings({
           </div>
         ))}
       </details>
-      <p>
-        在 iPhone 使用 Safari 分享選單的「加入主畫面」，或在 Chrome
-        選擇安裝應用程式。
-      </p>
+      {install.installed ? (
+        <p>StockPnL 已安裝</p>
+      ) : (
+        <section>
+          {install.prompt ? (
+            <button onClick={install.prompt}>安裝 StockPnL</button>
+          ) : (
+            <>
+              <h3>安裝 StockPnL</h3>
+              {/iPhone|iPad|iPod/.test(navigator.userAgent) ? (
+                <p>用 Safari 開啟此頁，點「分享」→「加入主畫面」→「加入」。</p>
+              ) : (
+                <p>在 Chrome 選單中選擇「安裝應用程式」或「加入主畫面」。</p>
+              )}
+            </>
+          )}
+          <p>請從平常記帳的網址安裝。不同網域的本機帳本各自獨立。</p>
+        </section>
+      )}
       <button
         className="up"
         onClick={async () => {

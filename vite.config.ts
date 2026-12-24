@@ -18,11 +18,19 @@ export default defineConfig({
         display: "standalone",
         start_url: "./",
         scope: "./",
-        icons: [192, 512].map((n) => ({
-          src: "icon" + n + ".png",
-          sizes: n + "x" + n,
-          type: "image/png",
-        })),
+        icons: [
+          ...[192, 512].map((n) => ({
+            src: "stock-" + n + ".png",
+            sizes: n + "x" + n,
+            type: "image/png",
+          })),
+          {
+            src: "stock-maskable.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 10000000,

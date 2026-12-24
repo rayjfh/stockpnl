@@ -113,7 +113,7 @@ test("PWA manifest, scope, installed worker and update check", async ({
   expect(result).toEqual([
     "http://127.0.0.1:4173/stockpnl/",
     "standalone",
-    2,
+    3,
     "./",
     "activated",
   ]);
