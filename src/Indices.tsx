@@ -242,9 +242,6 @@ export function Indices({
           </button>
         )}
       </div>
-      <div className="status">
-        台指期近月日夜盤依最新成交切換。費半依來源標示延遲。
-      </div>
       <MarketOverview
         online={online}
         retry={retry}

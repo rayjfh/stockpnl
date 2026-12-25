@@ -1396,8 +1396,7 @@ dialog {
   margin-top: 10px;
   padding: 8px 0;
 }
-.overview-meter,
-.overview-history {
+.overview-meter {
   display: flex;
   overflow: hidden;
 }
@@ -1415,21 +1414,10 @@ dialog {
   background: var(--green);
 }
 .overview-history {
-  height: 24px;
-  gap: 3px;
-  align-items: end;
-  max-width: 170px;
-  margin-top: 8px;
-}
-.overview-history i {
-  flex: 1;
-  background: var(--accent);
-  border-radius: 2px 2px 0 0;
-}
-.overview-tile meter {
   display: block;
   width: 100%;
-  accent-color: var(--accent);
+  height: 32px;
+  margin-top: 8px;
 }
 @media (max-width: 540px) {
   .overview-quotes .overview-tile,
@@ -1472,9 +1460,21 @@ dialog {
 .indicator-value {display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
 .indicator-value strong {font-size:clamp(23px,5vw,30px);line-height:1.25}
 .indicator-value b {margin-left:auto;font-size:13px}
-.greed-scale {position:relative;margin:18px 5px 16px;height:7px;border-radius:8px;background:linear-gradient(90deg,var(--green),#d6af4d,var(--red))}
-.greed-scale i {position:absolute;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border:2px solid var(--card);background:var(--ink);border-radius:50%;box-shadow:0 0 0 1px var(--line)}
-.overview-pair .overview-history {margin:6px 0 10px;height:24px;max-width:none}
-.vix-link {display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-size:12px}
-.overview-pair .overview-tile {position:relative;padding-bottom:0}
-.overview-pair .overview-tile:first-child {padding-bottom:14px}
+.indicator-scale {position:relative;margin:14px 5px 6px;height:7px;border-radius:8px;background:linear-gradient(90deg,var(--green),#d6af4d,var(--red))}
+.indicator-scale i {position:absolute;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border:2px solid var(--card);background:var(--ink);border-radius:50%;box-shadow:0 0 0 1px var(--line)}
+.indicator-ticks {
+  display:flex;
+  justify-content:space-between;
+  font-size:11px;
+  color:var(--muted);
+}
+.overview-pair .overview-tile {position:relative}
+.overview-pair .overview-history {height:26px}
+.vix-link {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  margin-bottom:-10px;
+  color:var(--accent);
+  font-size:12px;
+}

@@ -79,19 +79,52 @@ function History({ values }: { values: number[] }) {
   if (values.length < 2) return null;
   const min = Math.min(...values);
   const span = Math.max(...values) - min;
+  const points = values.map((value, index) => {
+    const x = 2 + (index * 116) / (values.length - 1);
+    const y = span ? 29 - (26 * (value - min)) / span : 16;
+    return x + "," + y;
+  });
+  const change = values[values.length - 1] - values[0];
+  return (
+    <svg
+      className={"overview-history " + color(change)}
+      viewBox="0 0 120 32"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`近 ${values.length} 日收盤，${values.join("、")}`}
+    >
+      <polyline
+        points={points.join(" ")}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        vectorEffect="non-scaling-stroke"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function Indicator({ value, label }: { value: number; label: string }) {
+  const max = Math.max(100, Math.ceil(value / 50) * 50);
   return (
     <>
-      <div className="overview-history" aria-hidden="true">
-        {values.map((value, index) => (
-          <i
-            key={index}
-            style={{
-              height: (span ? 20 + (80 * (value - min)) / span : 50) + "%",
-            }}
-          />
-        ))}
+      <div
+        className="indicator-scale"
+        role="meter"
+        aria-label={label}
+        aria-valuenow={value}
+        aria-valuemin={0}
+        aria-valuemax={max}
+      >
+        <i style={{ left: (100 * value) / max + "%" }} />
       </div>
-      <small>近 {values.length} 筆日收盤</small>
+      <div className="indicator-ticks" aria-hidden="true">
+        <span>0</span>
+        <span>{max / 2}</span>
+        <span>{max}</span>
+      </div>
     </>
   );
 }
@@ -154,9 +187,6 @@ export function MarketOverview({
   return (
     <section className="market-overview" aria-label="台股市場概覽">
       <h2>台股市場概覽</h2>
-      <p className="overview-muted">
-        行情依各來源發布時間更新，漲跌家數與法人為上市市場盤後資料。
-      </p>
       <div className="overview-quotes">
         {indices.map(({ label, quote, history }) => (
           <Tile key={label} title={label} date={quote?.date}>
@@ -219,10 +249,7 @@ export function MarketOverview({
                   {sentiment >= 60 ? "貪婪" : sentiment <= 40 ? "恐懼" : "中性"}
                 </b>
               </div>
-              <div className="greed-scale" aria-hidden="true">
-                <i style={{ left: sentiment + "%" }} />
-              </div>
-              <small>上市漲跌廣度 · 平盤計半分</small>
+              <Indicator label="貪婪指數（上市漲跌廣度）" value={sentiment} />
             </>
           ) : (
             missing
@@ -234,23 +261,24 @@ export function MarketOverview({
               <div className="indicator-value">
                 <strong>{vix.price.toFixed(2)}</strong>
               </div>
+              <Indicator label="台指 VIX" value={vix.price} />
               <History values={vix.history} />
-              {vix.backup && <small>備援收盤資料</small>}
             </>
           ) : (
             missing
           )}
           <a
+            aria-label="期交所台指 VIX 收盤資料"
             className="vix-link"
             href="https://www.taifex.com.tw/cht/7/vixDaily3MNew"
             target="_blank"
             rel="noopener noreferrer"
           >
-            期交所收盤資料 ↗
+            {vix?.backup ? "備援收盤" : "期交所"} ↗
           </a>
         </Tile>
       </div>
-      <Tile title="三大法人資金動向" date={funds?.date}>
+      <Tile title="上市三大法人" date={funds?.date}>
         {funds ? (
           <>
             <p>
