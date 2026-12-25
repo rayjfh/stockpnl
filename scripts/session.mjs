@@ -1,5 +1,5 @@
 // Fixed public indices only. No portfolio or user-selected symbols.
-import { indices } from "./worker.js";
+import { indices, eastern } from "./worker.js";
 import { writeFile, readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -20,7 +20,7 @@ async function read(url, options = {}) {
   const { stdout } = await promisify(execFile)("curl", [...args, url], {
     maxBuffer: 2000000,
   });
-  return JSON.parse(stdout);
+  return options.text ? stdout : JSON.parse(stdout);
 }
 const current = await indices({}, read);
 console.log("TWSE / TX day / TX night / SOX", current.status);
@@ -45,7 +45,7 @@ try {
   ) {
     data.SOX = {
       ...daily,
-      at: Date.parse(daily.date + "T20:00:00Z"),
+      at: eastern(daily.date + " 16:00 ET"),
       delay: "備援盤後日資料 · 僅提供日期",
     };
   }

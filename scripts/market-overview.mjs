@@ -209,5 +209,24 @@ export async function writeMarketOverview(load) {
           : null,
     };
   }
+  // Use only a completed session from the exchange's one-day VIX file.
+  const tradingDay = data.taiexHistory?.at(-1)?.date ?? data.breadth?.date;
+  if (tradingDay && tradingDay > (data.vix?.date ?? "")) {
+    const raw = tradingDay.replaceAll("-", "");
+    await load(taifex + "/cht/7/getVixData?filesname=" + raw, (file) => {
+      const close = file
+        .split(/\r?\n/)
+        .map((line) => line.trim().split(/\s+/))
+        .find(([day, time]) => day === raw && time === "13450000");
+      const price = numeric(close?.[2]);
+      if (Number.isFinite(price) && price > 0) {
+        data.vix = {
+          date: tradingDay,
+          price,
+          history: [...(data.vix?.history ?? []), price].slice(-10),
+        };
+      }
+    });
+  }
   await writeFile("public/market-overview.json", JSON.stringify(data));
 }

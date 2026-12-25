@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import worker from "../scripts/worker.js";
+import worker, { indices } from "../scripts/worker.js";
 it("盤中成交價、微秒時間、排除試撮、代號限制", async () => {
   const env = { ORIGIN: "https://test.example", FUGLE_KEY: "test" };
   const req = (symbols) =>
@@ -241,7 +241,6 @@ it("個股缺價等待 MIS 快照間隔後只補查缺價代號", async () => {
   }
 });
 it("費半備援以美東收盤日標示，沒有時分時不宣稱即時", async () => {
-  const { indices } = await import("../scripts/worker.js");
   const result = await indices({}, async (url) => {
     if (!url.includes("/SOX/chart")) throw Error("HTTP520");
     return {
@@ -271,4 +270,63 @@ it("費半前收排除重複交易日與缺漏", () => {
       first + first + row("2025-04-06", ".") + row("2025-04-04", "5,098.20"),
     ),
   ).toEqual({ date: "2025-04-07", price: 5123.45, prev: 5098.2 });
+});
+
+it("即時來源中斷時選取近月一般盤和費半上一個有效收盤", async () => {
+  const result = await indices({}, async (url) => {
+    if (url.includes("DailyMarketReportFut")) {
+      const row = {
+        Date: "20250106",
+        Contract: "TX",
+        TradingSession: "一般",
+        Last: "20100",
+        Change: "100",
+        "%": "0.5%",
+        "ContractMonth(Week)": "202501",
+      };
+      return [
+        { ...row, Last: "20400", "ContractMonth(Week)": "202502" },
+        { ...row, TradingSession: "盤後", Last: "20000" },
+        row,
+      ];
+    }
+    if (url.includes("fredgraph"))
+      return "2025-01-02,4000\n2025-01-03,.\n2025-01-06,4040\n";
+    throw Error("HTTP403");
+  });
+  expect(result.TX).toMatchObject({
+    price: 20100,
+    at: Date.parse("2025-01-06T05:45:00Z"),
+  });
+  expect(result.SOX).toMatchObject({
+    price: 4040,
+    change: 40,
+    percent: 1,
+    at: Date.parse("2025-01-06T21:00:00Z"),
+  });
+  expect(result.SOX.delay).toContain("僅提供日期");
+});
+
+it("正式請求收到 520 仍查詢 Nasdaq 圖表", async () => {
+  vi.stubGlobal("fetch", async (url) =>
+    url.includes("/SOX/chart")
+      ? Response.json({
+          data: {
+            symbol: "SOX",
+            timeAsOf: "Jul 15, 2025 12:11 PM ET",
+            lastSalePrice: "5100",
+            netChange: "100",
+            percentageChange: "2%",
+          },
+        })
+      : new Response(null, { status: 520 }),
+  );
+  try {
+    expect((await indices({})).SOX).toMatchObject({
+      price: 5100,
+      source: "Nasdaq",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

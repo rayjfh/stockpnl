@@ -183,7 +183,7 @@ function taipei(d, t) {
     d.replace(/(....)(..)(..)/, "$1-$2-$3") + "T" + t + "+08:00",
   );
 }
-async function json(url, { timeout, ...opts } = {}) {
+async function json(url, { timeout, text = false, ...opts } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
@@ -201,7 +201,7 @@ async function json(url, { timeout, ...opts } = {}) {
       redirect: "manual",
     });
     if (!r.ok) throw Error("HTTP" + r.status);
-    return await r.json();
+    return text ? await r.text() : await r.json();
   } finally {
     clearTimeout(timer);
   }
@@ -263,7 +263,7 @@ async function tx(night, read) {
     "行情快照 · 延遲未定",
   );
 }
-function eastern(value) {
+export function eastern(value) {
   // Date-only Nasdaq responses identify a trading day, not a midnight trade.
   const dayOnly = /^[A-Za-z]{3} \d{1,2}, \d{4}$/.test(value);
   const wall = Date.parse(
@@ -313,8 +313,7 @@ async function sox(env, read) {
       })
     ).data.primaryData;
     if (!r?.lastTradeTimestamp || !(clean(r.lastSalePrice) > 0)) throw Error();
-  } catch (err) {
-    if (err?.message === "HTTP520" && read === json) throw err;
+  } catch {
     const c = (
       await read(
         "https://api.nasdaq.com/api/quote/SOX/chart?assetclass=index",
@@ -336,6 +335,73 @@ async function sox(env, read) {
       : r.isRealTime === true
         ? "即時來源"
         : "延遲報價 · 分鐘數未提供",
+  );
+}
+// Daily files supply a dated close only. Never assign the download time to a trade.
+async function txClose(read) {
+  const rows = await read(
+    "https://openapi.taifex.com.tw/v1/DailyMarketReportFut",
+    { timeout: 3500, cf: { cacheTtl: 900 } },
+  );
+  const month = "ContractMonth(Week)";
+  const row = rows
+    .filter(
+      (r) =>
+        r.Contract === "TX" &&
+        r.TradingSession === "一般" &&
+        /^\d{8}$/.test(r.Date) &&
+        /^\d{6}$/.test(r[month]) &&
+        clean(r.Last) > 0,
+    )
+    .sort(
+      (a, b) =>
+        Number(b.Date) - Number(a.Date) || Number(a[month]) - Number(b[month]),
+    )[0];
+  if (
+    !row ||
+    !String(row.Change ?? "").trim() ||
+    !String(row["%"] ?? "").trim()
+  )
+    return null;
+  return point(
+    "近月 日盤 · " + row[month],
+    "TAIFEX OpenAPI",
+    clean(row.Last),
+    clean(row.Change),
+    clean(row["%"]),
+    taipei(row.Date, "13:45:00"),
+    "備援盤後日資料 · 僅提供日期",
+  );
+}
+async function soxClose(read) {
+  const csv = await read(
+    "https://fred.stlouisfed.org/graph/fredgraph.csv?id=NASDAQSOX",
+    {
+      timeout: 3500,
+      text: true,
+      headers: { Accept: "text/csv" },
+      cf: { cacheTtl: 900 },
+    },
+  );
+  const [prev, last] = csv
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.split(","))
+    .filter(
+      ([day, value]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number(value) > 0,
+    )
+    .slice(-2);
+  if (!last || last[0] <= prev[0]) return null;
+  const price = Number(last[1]),
+    change = price - Number(prev[1]);
+  return point(
+    "PHLX Semiconductor",
+    "Nasdaq / FRED",
+    price,
+    change,
+    (change / Number(prev[1])) * 100,
+    eastern(last[0] + " 16:00 ET"),
+    "備援盤後日資料 · 僅提供日期",
   );
 }
 export async function indices(env, read = json) {
@@ -362,7 +428,17 @@ export async function indices(env, read = json) {
     TX: (night?.at || 0) > (day?.at || 0) ? night : day,
     SOX,
   };
-  const backup = await backupRequest;
+  const [backup, dailyTx, dailySox] = await Promise.all([
+    backupRequest,
+    !day ? txClose(read).catch(() => null) : null,
+    !SOX ? soxClose(read).catch(() => null) : null,
+  ]);
+  for (const [id, close] of [
+    ["TX", dailyTx],
+    ["SOX", dailySox],
+  ]) {
+    if (close && close.at > (result[id]?.at ?? 0)) result[id] = close;
+  }
   if (backup) {
     for (const id of ["TAIEX", "TX", "SOX"]) {
       const q = backup[id];
