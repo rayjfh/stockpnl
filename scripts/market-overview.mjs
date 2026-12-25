@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 const twse = "https://www.twse.com.tw/rwd/zh/";
 const taifex = "https://www.taifex.com.tw";
@@ -79,35 +79,68 @@ export async function writeMarketOverview(load) {
           data.otc = { date: day, price, change, percent };
       },
     ),
-    load(taifex + "/cht/7/vixDaily3MNew", async (body) => {
-      const urls = [
-        ...body.matchAll(
-          /https:\/\/www\.taifex\.com\.tw\/file\/taifex\/Dailydownload\/vix\/log2data\/\d{6}new\.txt/g,
-        ),
-      ];
-      for (const [url] of urls.slice(0, 2)) {
-        await load(url, (file) => {
-          const values = file
-            .split(/\r?\n/)
-            .flatMap((line) => {
-              const [rawDate, , rawPrice] = line.trim().split(/\s+/);
-              const day = date(rawDate);
-              const price = numeric(rawPrice);
-              return day && price > 0 && Number.isFinite(price)
-                ? [{ date: day, price }]
-                : [];
-            })
-            .sort((a, b) => a.date.localeCompare(b.date))
-            .slice(-10);
-          if (values.length)
-            data.vix = {
-              ...values.at(-1),
-              history: values.map(({ price }) => price),
-            };
-        });
+    (async () => {
+      const today = new Date(Date.now() + 8 * 3600000)
+        .toISOString()
+        .slice(0, 10);
+      const previousMonth = new Date(
+        Date.parse(today.slice(0, 7) + "-01") - 86400000,
+      )
+        .toISOString()
+        .slice(0, 7);
+      for (const month of [today.slice(0, 7), previousMonth]) {
+        const prefix = month.replace("-", "");
+        await load(
+          taifex +
+            "/file/taifex/Dailydownload/vix/log2data/" +
+            prefix +
+            "new.txt",
+          (file) => {
+            const values = file
+              .split(/\r?\n/)
+              .flatMap((line) => {
+                const [rawDate, time, rawPrice] = line.trim().split(/\s+/);
+                const day = date(rawDate),
+                  price = numeric(rawPrice);
+                return day?.startsWith(month) &&
+                  day <= today &&
+                  /^\d{8}$/.test(time) &&
+                  price > 0 &&
+                  Number.isFinite(price)
+                  ? [{ date: day, price }]
+                  : [];
+              })
+              .sort((a, b) => a.date.localeCompare(b.date))
+              .slice(-10);
+            if (values.length)
+              data.vix = {
+                ...values.at(-1),
+                history: values.map((v) => v.price),
+              };
+          },
+        );
         if (data.vix) break;
       }
-    }),
+      function retain({ vix }) {
+        if (
+          vix?.date > (data.vix?.date ?? "") &&
+          vix.date <= today &&
+          /^\d{4}-\d{2}-\d{2}$/.test(vix.date) &&
+          Array.isArray(vix.history) &&
+          vix.history.at(-1) === vix.price &&
+          vix.history.every((n) => Number.isFinite(n) && n > 0)
+        )
+          data.vix = { ...vix, backup: true };
+      }
+      const local = await readFile("public/market-overview.json", "utf8").catch(
+        () => null,
+      );
+      if (local) retain(JSON.parse(local));
+      await json(
+        "https://rayjfh.github.io/stockpnl/market-overview.json",
+        retain,
+      );
+    })(),
     json(twse + "fund/BFI82U?type=day&response=json", fund),
     json(twse + "afterTrading/FMTQIK?response=json", async (report) => {
       function tradingDays(report) {

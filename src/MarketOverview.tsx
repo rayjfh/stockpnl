@@ -1,5 +1,5 @@
 import { Margin } from "./Margin";
-import { type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { z } from "zod";
 
 const dated = z.object({ date: z.string() });
@@ -8,6 +8,20 @@ const quote = dated.extend({
   change: z.number().nullable(),
   percent: z.number().nullable(),
 });
+const vixSchema = dated.extend({
+  price: z.number().positive(),
+  history: z.array(z.number().positive()),
+  backup: z.boolean().optional(),
+});
+function cachedVix() {
+  try {
+    return vixSchema.safeParse(
+      JSON.parse(localStorage.getItem("taifex-vix") ?? "null"),
+    ).data;
+  } catch {
+    return undefined;
+  }
+}
 export const marketOverview = z.object({
   margin: z.unknown().optional(),
   otc: quote.optional(),
@@ -18,9 +32,7 @@ export const marketOverview = z.object({
       down: z.number().int().nonnegative(),
     })
     .optional(),
-  vix: dated
-    .extend({ price: z.number(), history: z.array(z.number()) })
-    .optional(),
+  vix: vixSchema.optional().catch(undefined),
   funds: dated
     .extend({
       foreign: z.number(),
@@ -99,7 +111,22 @@ export function MarketOverview({
   futures?: Quote;
   loading: boolean;
 }) {
-  const { breadth, vix, funds, otc, taiexHistory } = data ?? {};
+  const [saved, setSaved] = useState(cachedVix);
+  const fresh = data?.vix;
+  useEffect(() => {
+    if (!fresh || fresh.date < (saved?.date ?? "")) return;
+    setSaved(fresh);
+    try {
+      localStorage.setItem("taifex-vix", JSON.stringify(fresh));
+    } catch {
+      /* Memory copy remains available. */
+    }
+  }, [fresh, saved?.date]);
+  const vix =
+    saved && saved.date > (fresh?.date ?? "")
+      ? { ...saved, backup: true }
+      : fresh;
+  const { breadth, funds, otc, taiexHistory } = data ?? {};
   const missing = (
     <p className="overview-muted">{loading ? "讀取市場資料…" : "暫無資料"}</p>
   );
@@ -178,35 +205,49 @@ export function MarketOverview({
         )}
       </Tile>
       <div className="overview-pair">
-        <Tile title="市場情緒" date={breadth?.date}>
+        <Tile title="貪婪指數" date={breadth?.date}>
           {sentiment !== null ? (
             <>
-              <p>
-                <strong>{sentiment}</strong> / 100 ·{" "}
-                {sentiment >= 60 ? "偏多" : sentiment <= 40 ? "偏空" : "中性"}
-              </p>
-              <meter
-                min={0}
-                max={100}
-                value={sentiment}
-                aria-label="上市股票漲跌廣度"
-              />
+              <div className="indicator-value">
+                <strong>{sentiment}</strong>
+                <small>/100</small>
+                <b
+                  className={
+                    sentiment >= 60 ? "up" : sentiment <= 40 ? "down" : ""
+                  }
+                >
+                  {sentiment >= 60 ? "貪婪" : sentiment <= 40 ? "恐懼" : "中性"}
+                </b>
+              </div>
+              <div className="greed-scale" aria-hidden="true">
+                <i style={{ left: sentiment + "%" }} />
+              </div>
+              <small>上市漲跌廣度 · 平盤計半分</small>
             </>
           ) : (
             missing
           )}
-          <small>以漲跌家數計算，平盤給半分。</small>
         </Tile>
         <Tile title="台指 VIX" date={vix?.date}>
           {vix ? (
             <>
-              <strong>{number.format(vix.price)}</strong>
+              <div className="indicator-value">
+                <strong>{vix.price.toFixed(2)}</strong>
+              </div>
               <History values={vix.history} />
+              {vix.backup && <small>備援收盤資料</small>}
             </>
           ) : (
             missing
           )}
-          <small>期交所公布的未來 30 天預期波動率</small>
+          <a
+            className="vix-link"
+            href="https://www.taifex.com.tw/cht/7/vixDaily3MNew"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            期交所收盤資料 ↗
+          </a>
         </Tile>
       </div>
       <Tile title="三大法人資金動向" date={funds?.date}>
