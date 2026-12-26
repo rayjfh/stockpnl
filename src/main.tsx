@@ -95,11 +95,27 @@ function Logo({ s }: { s: string }) {
 }
 function App() {
   const install = useInstall();
-  const [page, go] = useState(0),
+  const [page, setPage] = useState(() => (location.hash === "#market" ? 2 : 0)),
     [dark, theme] = usePref("theme", "light"),
     [selected, choose] = usePref("portfolio", "main"),
     [seconds, change] = usePref("seconds", "30"),
     [sort, order] = usePref("sort", "預設排序");
+  function go(next: number) {
+    if (next !== 2 && location.hash === "#market")
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+    setPage(next);
+  }
+  useEffect(() => {
+    const openMarket = () => {
+      if (location.hash === "#market") setPage(2);
+    };
+    window.addEventListener("hashchange", openMarket);
+    return () => window.removeEventListener("hashchange", openMarket);
+  }, []);
   useEffect(() => {
     document
       .querySelector('meta[name="theme-color"]')

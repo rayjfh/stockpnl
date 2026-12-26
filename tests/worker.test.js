@@ -119,6 +119,8 @@ it("跨午夜夜盤取代日盤，費半夏令時間與延遲標記", async () =
       { ORIGIN: "https://example.org" },
     );
     const q = await res.json();
+    expect(q.TX_DAY.at).toBe(Date.parse("2025-07-15T13:44:59+08:00"));
+    expect(q.TX_NIGHT).toEqual(q.TX);
     expect(q.TX.at).toBe(Date.parse("2025-07-16T01:13:03+08:00"));
     expect(q.SOX.at).toBe(Date.parse("2025-07-15T16:11:00Z"));
     expect(q.SOX.delay).toContain("延遲");

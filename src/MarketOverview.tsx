@@ -45,7 +45,7 @@ export const marketOverview = z.object({
   taiexHistory: z.array(dated.extend({ price: z.number() })).optional(),
 });
 
-type Quote = z.infer<typeof quote>;
+type Quote = z.infer<typeof quote> & { source?: string; delay?: string };
 const number = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
 const signed = new Intl.NumberFormat("zh-TW", {
   maximumFractionDigits: 2,
@@ -134,14 +134,18 @@ export function MarketOverview({
   online,
   retry,
   taiex,
-  futures,
+  day,
+  night,
+  sox,
   loading,
 }: {
   data?: z.infer<typeof marketOverview>;
   online: boolean;
   retry: number;
   taiex?: Quote;
-  futures?: Quote;
+  day?: Quote;
+  night?: Quote;
+  sox?: Quote;
   loading: boolean;
 }) {
   const [saved, setSaved] = useState(cachedVix);
@@ -175,20 +179,29 @@ export function MarketOverview({
     breadth && total
       ? Math.round((100 * (breadth.up + breadth.flat / 2)) / total)
       : null;
-  const indices = [
+  const indices: {
+    label: string;
+    path: string;
+    quote?: Quote;
+    history: number[];
+  }[] = [
     {
       label: "加權指數",
+      path: "index/0000",
       quote: taiex,
       history: taiexHistory?.map(({ price }) => price) ?? [],
     },
-    { label: "台指期近月", quote: futures, history: [] },
-    { label: "櫃買指數", quote: otc, history: [] },
+
+    { label: "櫃買指數", quote: otc, history: [], path: "index/two" },
+    { label: "費半", quote: sox, history: [], path: "global/sox" },
+    { label: "台指期日盤", quote: day, history: [], path: "futures/wtx%26" },
+    { label: "台指期夜盤", quote: night, history: [], path: "futures/wtxp%26" },
   ];
   return (
     <section className="market-overview" aria-label="台股市場概覽">
       <h2>台股市場概覽</h2>
-      <div className="overview-quotes">
-        {indices.map(({ label, quote, history }) => (
+      <div className="overview-quotes market-five">
+        {indices.map(({ label, quote, history, path }) => (
           <Tile key={label} title={label} date={quote?.date}>
             {quote ? (
               <>
@@ -202,10 +215,22 @@ export function MarketOverview({
                   )}
                 </p>
                 <History values={history} />
+                <small className="quote-source">
+                  {quote.source ?? "櫃買中心"} · {quote.delay ?? "收盤"}
+                </small>
               </>
             ) : (
               missing
             )}
+            <a
+              className="want-link"
+              aria-label={label + " 玩股網"}
+              href={"https://www.wantgoo.com/" + path}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              玩股網 ↗
+            </a>
           </Tile>
         ))}
       </div>
@@ -275,6 +300,15 @@ export function MarketOverview({
             rel="noopener noreferrer"
           >
             {vix?.backup ? "備援收盤" : "期交所"} ↗
+          </a>
+          <a
+            className="want-link"
+            aria-label="台指 VIX 玩股網"
+            href="https://www.wantgoo.com/index/vixtwn"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            玩股網 ↗
           </a>
         </Tile>
       </div>

@@ -2,6 +2,7 @@ import { MarketOverview, marketOverview } from "./MarketOverview";
 import { endpoint, request } from "./market";
 import { db, indexSnapshot, type IndexSnapshot } from "./db";
 const ids = ["TAIEX", "TX", "SOX"] as const;
+const overviewIds = [...ids, "TX_DAY", "TX_NIGHT"];
 const time = new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei",
   dateStyle: "short",
@@ -79,7 +80,7 @@ export function Indices({
         const result = await request(url, { indices: true }).catch(() => null);
         if (!active) return;
         const fresh: Record<string, IndexSnapshot> = {};
-        for (const id of ids) {
+        for (const id of overviewIds) {
           const parsed = indexSnapshot.safeParse(result?.[id]);
           if (parsed.success && parsed.data.at <= Date.now() + 60000)
             fresh[id] = parsed.data;
@@ -158,7 +159,7 @@ export function Indices({
     loadFile("market-session.json")
       .then((data) => {
         const values: Record<string, IndexSnapshot> = {};
-        for (const id of Object.keys(defaults)) {
+        for (const id of overviewIds) {
           const r = indexSnapshot.safeParse(data?.[id]);
           if (r.success && r.data.at <= Date.now() + 60000)
             values[id] = {
@@ -222,6 +223,36 @@ export function Indices({
         }
       : daily;
   }
+  function sessionQuote(session: "日盤" | "夜盤") {
+    const day = session === "日盤";
+    const key = day ? "TX_DAY" : "TX_NIGHT";
+    const recent = [
+      live[key],
+      backup[key],
+      live.TX,
+      backup.TX,
+      cached?.find((r) => r.id === "TX"),
+    ]
+      .filter(
+        (q): q is IndexSnapshot =>
+          !!q && q.name.includes(session) && q.at <= now + 60000,
+      )
+      .sort((a, b) => b.at - a.at)[0];
+    const close = day ? quotes.TX : undefined;
+    if (
+      close &&
+      (!recent || Date.parse(close.date + "T13:45:00+08:00") > recent.at)
+    )
+      return { ...close, delay: "收盤" };
+    return (
+      recent && {
+        ...recent,
+        date: recent.delay.includes("僅提供日期")
+          ? new Date(recent.at).toISOString().slice(0, 10)
+          : time.format(recent.at),
+      }
+    );
+  }
   return (
     <section>
       <div className="status">
@@ -247,7 +278,9 @@ export function Indices({
         retry={retry}
         data={overview}
         taiex={overviewQuote("TAIEX")}
-        futures={overviewQuote("TX")}
+        day={sessionQuote("日盤")}
+        night={sessionQuote("夜盤")}
+        sox={overviewQuote("SOX")}
         loading={overviewLoading || loading}
       />
       <h2 className="index-custom-title">自訂追蹤指數</h2>
