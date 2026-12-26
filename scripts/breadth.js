@@ -77,3 +77,18 @@ export async function readClosingReports(read) {
   ]);
   return { breadth, otcBreadth: otcBreadthResult };
 }
+
+// Only carry over the dated counts, never the other market report fields.
+export function withClosingBackup(current, backup) {
+  const result = { ...current };
+  for (const key of ["breadth", "otcBreadth"]) {
+    const row = backup?.[key];
+    if (typeof row?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date))
+      continue;
+    const values = [row.up, row.flat, row.down];
+    if (!values.every(Number.isSafeInteger)) continue;
+    const valid = counts(row.date.replaceAll("-", ""), values);
+    if (valid && valid.date > (current[key]?.date ?? "")) result[key] = valid;
+  }
+  return result;
+}

@@ -1,4 +1,4 @@
-import { readClosingReports } from "./breadth.js";
+import { readClosingReports, withClosingBackup } from "./breadth.js";
 import quotes, { json } from "./worker.js";
 
 const origins = new Set([
@@ -13,12 +13,36 @@ const reports = new Set([
   "/indices.json",
 ]);
 
+function readPage(pathname, timeout = 3500) {
+  return json("https://rayjfh.github.io/stockpnl" + pathname, {
+    timeout,
+    cf: { cacheEverything: true, cacheTtl: 300 },
+  });
+}
+
+async function breadthReport() {
+  // Leave room for both TPEx formats and the backup within the client's 8s timeout.
+  const latest = await readClosingReports((url) =>
+    json(url, {
+      timeout: 2500,
+      cf: { cacheEverything: true, cacheTtl: 600 },
+    }),
+  );
+  if (latest.breadth && latest.breadth.date === latest.otcBreadth?.date)
+    return latest;
+  try {
+    return withClosingBackup(
+      latest,
+      await readPage("/market-overview.json", 2000),
+    );
+  } catch {
+    return latest;
+  }
+}
+
 async function publicReport(pathname) {
   try {
-    const report = await json("https://rayjfh.github.io/stockpnl" + pathname, {
-      timeout: 3500,
-      cf: { cacheEverything: true, cacheTtl: 300 },
-    });
+    const report = await readPage(pathname);
     return Response.json(report, {
       headers: { "Cache-Control": "public, max-age=60" },
     });
@@ -40,14 +64,7 @@ export default {
       return new Response(null, { status: 405 });
     if (req.method === "GET")
       return Response.json(
-        breadth
-          ? await readClosingReports((url) =>
-              json(url, {
-                timeout: 3400,
-                cf: { cacheEverything: true, cacheTtl: 600 },
-              }),
-            )
-          : { service: "stockpnl-quotes-v1" },
+        breadth ? await breadthReport() : { service: "stockpnl-quotes-v1" },
         {
           headers: {
             "Access-Control-Allow-Origin": origin,

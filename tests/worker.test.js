@@ -335,6 +335,7 @@ import {
   listedBreadth,
   otcBreadth,
   readClosingReports,
+  withClosingBackup,
 } from "../scripts/breadth.js";
 it("收盤統計只取股票欄，保留零家數並排除漲跌停括號", () => {
   const report = {
@@ -415,7 +416,7 @@ it("盤後代理只讀固定報表，隔離失敗的市場，不轉送來源憑�
     expect(await response.json()).toEqual({
       otcBreadth: { date: "2025-07-15", up: 14, flat: 5, down: 9 },
     });
-    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(upstream).toHaveBeenCalledTimes(3);
     // The deployed Worker compatibility date supports manual redirects.
     for (const [, options] of upstream.mock.calls)
       expect(options.redirect).toBe("manual");
@@ -502,4 +503,56 @@ it("櫃買中心彙總表依欄名取值，僅在缺漏時改查官方 OpenAPI",
   report.tables[0].fields[4] = "";
   expect((await readClosingReports(load)).otcBreadth).toEqual(expected);
   expect(load).toHaveBeenLastCalledWith(expect.stringContaining("/openapi/"));
+});
+
+it("盤後定時更新可補齊上櫃，不得以舊檔覆蓋交易所或轉送其他欄位", async () => {
+  const original = { date: "2025-07-15", up: 3, flat: 1, down: 5 };
+  const backup = {
+    breadth: { ...original, date: "2025-07-14" },
+    otcBreadth: { ...original, note: "ignored" },
+    vix: { price: 22 },
+  };
+  const upstream = vi.fn(async (url) => {
+    if (url.includes("github.io")) return Response.json(backup);
+    if (url.includes("twse.com.tw"))
+      return Response.json({
+        date: "20250715",
+        stat: "OK",
+        tables: [
+          {
+            title: "漲跌證券數合計",
+            fields: ["項目", "股票"],
+            data: [
+              ["上漲", "3"],
+              ["持平", "1"],
+              ["下跌", "5"],
+            ],
+          },
+        ],
+      });
+    return new Response(null, { status: 503 });
+  });
+  vi.stubGlobal("fetch", upstream);
+  try {
+    const response = await site.fetch(
+      new Request("https://stockpnl.rayjfh917.workers.dev/api/breadth"),
+      {},
+    );
+    expect(await response.json()).toEqual({
+      breadth: original,
+      otcBreadth: original,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  for (const invalid of [
+    { date: "2025-02-30" },
+    { date: "2999-12-31" },
+    { up: -1 },
+    { down: null },
+    { flat: 0.5 },
+  ])
+    expect(
+      withClosingBackup({}, { breadth: { ...original, ...invalid } }),
+    ).toEqual({});
 });
