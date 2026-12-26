@@ -1,3 +1,4 @@
+import { tallySnapshot, combine, type Market } from "./breadth";
 import { remember, recall, forget } from "./vault";
 export let saved = false;
 export async function resume() {
@@ -32,21 +33,21 @@ export async function disconnect() {
 export function configured() {
   return !!key;
 }
+function fetchStock(path: string, token: string) {
+  return fetch("https://api.fugle.tw/marketdata/v1.0/stock/" + path, {
+    headers: { "X-API-KEY": token },
+    credentials: "omit",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+}
 async function get(s: string, token: string) {
   if (!/^\d{4,6}[A-Z]{0,2}$/.test(s) || !token)
     throw new QuoteError("請檢查台股代號與金鑰");
   if (Date.now() < pause) throw new QuoteError("富果查詢達上限，請稍後重試");
-  const r = await fetch(
-    "https://api.fugle.tw/marketdata/v1.0/stock/intraday/quote/" + s,
-    {
-      headers: { "X-API-KEY": token },
-      credentials: "omit",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      cache: "no-store",
-      signal: AbortSignal.timeout(10000),
-    },
-  );
+  const r = await fetchStock("intraday/quote/" + s, token);
   if (r.status === 401 || r.status === 403)
     throw new QuoteError("富果拒絕授權，請檢查金鑰或方案權限");
   if (r.status === 429) {
@@ -117,4 +118,54 @@ export async function directQuotes(symbols: string[]) {
   if (!out.length)
     throw error || new QuoteError("富果尚無有效成交，保留原有價格");
   return out;
+}
+
+// Snapshots and individual quotes have separate quotas.
+let snapshotPause = 0;
+const permission = "請確認富果快照權限";
+const limit = "富果快照已達上限";
+const failure = "富果快照查詢失敗";
+
+export async function marketSnapshots(blocked: ReadonlySet<Market>) {
+  const token = key;
+  if (!token) throw new QuoteError("富果已中斷");
+  const getMarket = async (market: Market) => {
+    if (blocked.has(market)) return { message: permission, denied: true };
+    if (Date.now() < snapshotPause) return { message: limit };
+    try {
+      const response = await fetchStock(
+        "snapshot/quotes/" + market + "?type=COMMONSTOCK",
+        token,
+      );
+      if (response.status === 401 || response.status === 403)
+        return { message: permission, denied: true };
+      if (response.status === 429) {
+        snapshotPause = Date.now() + 60000;
+        return { message: limit };
+      }
+      if (!response.ok) return { message: failure };
+      const row = tallySnapshot(await response.json(), market, Date.now());
+      return row ? { row } : { message: "尚無今日快照" };
+    } catch {
+      return { message: failure };
+    }
+  };
+  const [listed, otc] = await Promise.all([getMarket("TSE"), getMarket("OTC")]);
+  if (token !== key) throw new QuoteError("富果已中斷");
+  const all = combine(listed.row, otc.row);
+  const denied = new Set<Market>();
+  if (listed.denied) denied.add("TSE");
+  if (otc.denied) denied.add("OTC");
+  return {
+    TSE: listed.row,
+    OTC: otc.row,
+    all,
+    messages: {
+      TSE: listed.message,
+      OTC: otc.message,
+      all:
+        listed.message ?? otc.message ?? (all ? undefined : "兩市快照未同步"),
+    },
+    denied,
+  };
 }

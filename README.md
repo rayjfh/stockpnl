@@ -117,3 +117,9 @@ MIS 若回傳近期盤中快照但 z 為空缺符號，且 userDelay 為 5 至 6
 Pages 在建置時執行 scripts/session.mjs，從獨立網路擷取大盤、台指期一般盤與夜盤及費半。market-session.json 僅含三項公開指數。排程涵蓋台指期日盤、夜盤、美股盤中，以及翌日收盤後。GitHub Actions 可能延後或略過排程。Worker 或瀏覽器會在直連失敗或舊於備援時採用有日期的快照。備援會隨部署更新。瀏覽器把最近一次有效查詢結果存入 IndexedDB，即使查詢失敗或重新開啟，也能顯示取得的時間。Nasdaq 僅提供日期時，內部用美東當日 16:00 排序，介面只顯示交易日。API status 依序表示 TWSE、期交所日盤、夜盤、Nasdaq 的原始請求結果，回傳的備援資料另有標示。
 
 指數查詢失敗時，Worker 會比對期交所 OpenAPI 一般盤近月日報、Nasdaq／FRED 有效收盤與 Pages 快照的交易時間，保留較新資料。費半日資料以美東 16 時換算排序，含冬夏令時間。台指 VIX 月檔缺少最近交易日時，建置流程會再檢查期交所當日檔的 13:45 收盤列。若仍缺值，沿用標有日期的備援資料。
+
+### 上市櫃漲跌家數
+
+「市場指數」可切換合計、上市與上櫃，貪婪指數與漲跌比例跟著切換。每日資料來自[證交所大盤統計](https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?type=MS&response=html)及[櫃買中心上櫃股票市場現況](https://data.gov.tw/dataset/11369)。上市只取股票欄，未成交和無比價不計為平盤。
+
+盤中點「設定盤中快照」，用個人具備開發者以上方案權限的金鑰連接[富果 Snapshot Quotes](https://developer.fugle.tw/docs/data/http-api/snapshot/quotes/)。上市與上櫃各查詢一次，一般股口徑可能與交易所收盤統計不同。預設前景每 30 秒查詢，可調整或切換手動。快照時間及延遲依來源與方案，權限不足或不同步時保留可用資料，請核對卡片日期。

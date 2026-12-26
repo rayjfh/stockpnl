@@ -14,17 +14,17 @@ export async function request(url: string, body?: object, timeout = 15000) {
   return r.json();
 }
 export let endpoint: string = import.meta.env.VITE_QUOTE_WORKER || "";
+export const publicSite = "https://stockpnl.rayjfh917.workers.dev";
 let manual = false;
 export async function discover() {
-  const site = "https://stockpnl.rayjfh917.workers.dev";
   if (
     endpoint ||
     manual ||
-    ![site, "https://rayjfh.github.io"].includes(location.origin)
+    ![publicSite, "https://rayjfh.github.io"].includes(location.origin)
   )
     return false;
   try {
-    const url = site + "/api";
+    const url = publicSite + "/api";
     const info = await request(url, undefined, 6000);
     if (manual || endpoint || info?.service !== "stockpnl-quotes-v1")
       return false;

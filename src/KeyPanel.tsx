@@ -17,7 +17,7 @@ export function KeyPanel({ changed }: { changed: () => void }) {
           token = input.value;
         input.value = "";
         await authorize(token, keep);
-        setInfo("驗證成功。示範資料不連線，請使用自己的台股組合。");
+        setInfo("驗證成功。示範持股不查價。");
       }
       changed();
     } catch (e) {
@@ -35,6 +35,9 @@ export function KeyPanel({ changed }: { changed: () => void }) {
   return (
     <section>
       <h3>台股盤中報價 · 富果直連</h3>
+      <p>
+        漲跌家數的盤中快照需富果開發者以上方案，每次更新查詢上市、上櫃各一次。
+      </p>
       {configured() ? (
         <p>
           {saved

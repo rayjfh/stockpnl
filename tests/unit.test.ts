@@ -182,3 +182,90 @@ it("v2 升級後可儲存手動指數，原庫存不變", async () => {
   expect(await next.holdings.get(h.id)).toEqual(h);
   await next.delete();
 });
+
+import {
+  combine,
+  greedIndex,
+  latest,
+  readings,
+  snapshotWindow,
+  tallySnapshot,
+} from "../src/breadth";
+
+it("一般股快照只計有效成交，不把缺值、試撮或重複代號當成平盤", () => {
+  const now = Date.parse("2025-07-15T10:00:05+08:00");
+  const trade = {
+    type: "EQUITY",
+    symbol: "1101",
+    tradeVolume: 2,
+    change: 1,
+    closePrice: 13,
+  };
+  const report = {
+    date: "2025-07-15",
+    market: "TSE",
+    time: "100000",
+    data: [
+      trade,
+      trade,
+      { ...trade, symbol: "1102", change: 0, lastUpdated: (now - 5000) * 1000 },
+      { ...trade, symbol: "1103", change: -0.1 },
+      { ...trade, symbol: "1104", change: null },
+      { ...trade, symbol: "1105", tradeVolume: 0 },
+      { ...trade, symbol: "1106", isTrial: true },
+      { ...trade, symbol: "1107", type: "INDEX" },
+      { ...trade, symbol: "1108", lastUpdated: (now - 86400000) * 1000 },
+      { ...trade, symbol: "1109", lastUpdated: (now + 120000) * 1000 },
+      { ...trade, symbol: "1110", tradeVolume: Infinity },
+      { ...trade, symbol: "1111", closePrice: Infinity },
+      { ...trade, symbol: "0050" },
+      { ...trade, symbol: "1101A" },
+      null,
+    ],
+  };
+  expect(tallySnapshot(report, "TSE", now)).toEqual({
+    date: report.date,
+    at: now - 5000,
+    up: 1,
+    flat: 1,
+    down: 1,
+  });
+  expect(tallySnapshot(report, "OTC", now)).toBeUndefined();
+  for (const invalid of [
+    { time: "085959" },
+    { date: "2025-07-14" },
+    { time: "100200" },
+    { time: "096060" },
+    { data: [] },
+  ]) {
+    expect(
+      tallySnapshot({ ...report, ...invalid }, "TSE", now),
+    ).toBeUndefined();
+  }
+});
+it("漲跌合計拒絕跨日、跨來源及相差超過十秒的快照，官方盤後優先", () => {
+  const day = { date: "2025-07-15", up: 3, flat: 2, down: 5 };
+  const previous = { ...day, date: "2025-07-14" };
+  const a = { ...day, at: Date.parse("2025-07-15T10:00:00+08:00") };
+  const b = { ...day, at: a.at + 10000, up: 8, flat: 0, down: 2 };
+  expect(combine(day, previous)).toBeUndefined();
+  expect(combine(day, a)).toBeUndefined();
+  expect(combine(a, { ...b, at: b.at + 1 })).toBeUndefined();
+  const all = combine(a, b)!;
+  expect(all).toMatchObject({ up: 11, flat: 2, down: 7, at: a.at });
+  expect(greedIndex(all)).toBe(60);
+  expect(latest(b, a)).toBe(b);
+  expect(latest(previous, a)).toBe(a);
+  expect(latest(a, day)).toBe(day);
+  expect(
+    readings({ breadth: day, otcBreadth: day }, { all }).all,
+  ).toMatchObject({ up: 6, flat: 4, down: 10 });
+});
+it("快照限台北平日開盤至盤後收集時段", () => {
+  const open = (date: string) => snapshotWindow(Date.parse(date + "+08:00"));
+  expect(open("2025-07-15T08:59:59")).toBe(false);
+  expect(open("2025-07-15T09:00:00")).toBe(true);
+  expect(open("2025-07-15T13:30:10")).toBe(true);
+  expect(open("2025-07-15T14:00:00")).toBe(false);
+  expect(open("2025-07-19T10:00:00")).toBe(false);
+});

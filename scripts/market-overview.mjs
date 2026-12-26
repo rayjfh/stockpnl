@@ -1,3 +1,4 @@
+import { closingReports } from "./breadth.js";
 import { readFile, writeFile } from "node:fs/promises";
 
 const twse = "https://www.twse.com.tw/rwd/zh/";
@@ -45,27 +46,10 @@ export async function writeMarketOverview(load) {
         if (report.stat === "OK") data.margin = report;
       },
     ),
-    json(
-      twse + "afterTrading/MI_INDEX?type=ALLBUT0999&response=json",
-      (report) => {
-        const day = date(report.date);
-        const rows = report.tables?.find(
-          (table) => table.title === "漲跌證券數合計",
-        );
-        const count = (name) =>
-          numeric(
-            rows?.data
-              ?.find((row) => row[0].startsWith(name))?.[2]
-              ?.split("(")[0],
-          );
-        const [up, flat, down] = ["上漲", "持平", "下跌"].map(count);
-        if (
-          day &&
-          [up, flat, down].every((n) => Number.isSafeInteger(n) && n >= 0) &&
-          up + flat + down > 0
-        )
-          data.breadth = { date: day, up, flat, down };
-      },
+    ...closingReports.map(({ key, url, parse }) =>
+      json(url, (report) => {
+        data[key] = parse(report);
+      }),
     ),
     json(
       "https://www.tpex.org.tw/www/zh-tw/afterTrading/indexSummary?response=json",

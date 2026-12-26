@@ -1,3 +1,5 @@
+import { closingReports, greedIndex, markets, type Scope } from "./breadth";
+import { useBreadth } from "./useBreadth";
 import { Margin } from "./Margin";
 import { useEffect, useState, type ReactNode } from "react";
 import { z } from "zod";
@@ -22,16 +24,9 @@ function cachedVix() {
     return undefined;
   }
 }
-export const marketOverview = z.object({
+export const marketOverview = closingReports.extend({
   margin: z.unknown().optional(),
   otc: quote.optional(),
-  breadth: dated
-    .extend({
-      up: z.number().int().nonnegative(),
-      flat: z.number().int().nonnegative(),
-      down: z.number().int().nonnegative(),
-    })
-    .optional(),
   vix: vixSchema.optional().catch(undefined),
   funds: dated
     .extend({
@@ -136,7 +131,11 @@ export function MarketOverview({
   taiex,
   futures,
   loading,
+  seconds,
+  openSettings,
 }: {
+  seconds: number;
+  openSettings: () => void;
   data?: z.infer<typeof marketOverview>;
   online: boolean;
   retry: number;
@@ -159,7 +158,29 @@ export function MarketOverview({
     saved && saved.date > (fresh?.date ?? "")
       ? { ...saved, backup: true }
       : fresh;
-  const { breadth, funds, otc, taiexHistory } = data ?? {};
+  const { funds, otc, taiexHistory } = data ?? {};
+  const { boards, direct, messages } = useBreadth(data, online, seconds, retry);
+  const [selection, select] = useState<Scope>();
+  const scope =
+    selection ??
+    (boards.all ? "all" : boards.TSE ? "TSE" : boards.OTC ? "OTC" : "all");
+  const breadth = boards[scope];
+  const message = messages[scope];
+  const marketName = scope === "all" ? "上市櫃" : markets[scope];
+  const stamp = breadth?.at
+    ? new Date(breadth.at).toLocaleTimeString("zh-TW", {
+        timeZone: "Asia/Taipei",
+        hourCycle: "h23",
+      })
+    : "";
+  const stale =
+    breadth?.at && Date.now() - breadth.at > Math.max(90000, seconds * 2000);
+  const source =
+    scope === "all"
+      ? "證交所＋櫃買中心"
+      : scope === "TSE"
+        ? "證交所"
+        : "櫃買中心";
   const missing = (
     <p className="overview-muted">{loading ? "讀取市場資料…" : "暫無資料"}</p>
   );
@@ -171,10 +192,7 @@ export function MarketOverview({
         { label: "下跌", value: breadth.down, tone: "down" },
       ]
     : [];
-  const sentiment =
-    breadth && total
-      ? Math.round((100 * (breadth.up + breadth.flat / 2)) / total)
-      : null;
+  const sentiment = breadth ? greedIndex(breadth) : null;
   const indices = [
     {
       label: "加權指數",
@@ -209,14 +227,39 @@ export function MarketOverview({
           </Tile>
         ))}
       </div>
-      <Tile title="上市股票漲跌家數" date={breadth?.date}>
+      <Tile
+        title="漲跌家數"
+        date={
+          breadth &&
+          (breadth.at
+            ? breadth.date.slice(5).replace("-", "/") + " " + stamp
+            : "盤後 · " + breadth.date)
+        }
+      >
+        <div className="breadth-scope" role="group" aria-label="漲跌家數市場">
+          {(Object.keys(markets) as Scope[]).map((key) => (
+            <button
+              key={key}
+              aria-pressed={key === scope}
+              onClick={() => select(key)}
+            >
+              {markets[key]}
+            </button>
+          ))}
+        </div>
         {breadth && total ? (
           <>
-            <dl className="overview-values">
+            <dl
+              className="overview-values breadth-values"
+              aria-label={marketName + "漲跌家數"}
+            >
               {counts.map(({ label, value, tone }) => (
                 <div key={label}>
                   <dt>{label}</dt>
-                  <dd className={tone}>{number.format(value)}</dd>
+                  <dd className={tone}>
+                    {number.format(value)}
+                    <small>{((100 * value) / total).toFixed(1)}%</small>
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -230,12 +273,38 @@ export function MarketOverview({
               ))}
             </div>
           </>
+        ) : scope === "all" && boards.TSE && boards.OTC ? (
+          <p className="overview-muted">兩市資料未同步，請分開查看。</p>
         ) : (
           missing
         )}
+        <div className="breadth-source">
+          <small>
+            {!online ? "離線 · " : ""}
+            {breadth?.at
+              ? "富果一般股快照" + (stale ? " · 已過期" : " · 延遲依方案")
+              : breadth
+                ? source
+                : ""}
+          </small>
+          {message ? (
+            <small role="status">{message}</small>
+          ) : (
+            !direct &&
+            online && <button onClick={openSettings}>設定盤中快照</button>
+          )}
+        </div>
       </Tile>
       <div className="overview-pair">
-        <Tile title="貪婪指數" date={breadth?.date}>
+        <Tile
+          title="貪婪指數"
+          date={
+            marketName +
+            (breadth
+              ? " · " + (stamp || breadth.date.slice(5).replace("-", "/"))
+              : "")
+          }
+        >
           {sentiment !== null ? (
             <>
               <div className="indicator-value">
@@ -249,7 +318,7 @@ export function MarketOverview({
                   {sentiment >= 60 ? "貪婪" : sentiment <= 40 ? "恐懼" : "中性"}
                 </b>
               </div>
-              <Indicator label="貪婪指數（上市漲跌廣度）" value={sentiment} />
+              <Indicator label={marketName + "貪婪指數"} value={sentiment} />
             </>
           ) : (
             missing

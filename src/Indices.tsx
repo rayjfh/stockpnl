@@ -53,9 +53,11 @@ function read() {
 export function Indices({
   seconds,
   online,
+  openSettings,
 }: {
   seconds: number;
   online: boolean;
+  openSettings: () => void;
 }) {
   const url = endpoint;
   const [overview, setOverview] = useState(() => marketOverview.parse({}));
@@ -243,6 +245,8 @@ export function Indices({
         )}
       </div>
       <MarketOverview
+        seconds={seconds}
+        openSettings={openSettings}
         online={online}
         retry={retry}
         data={overview}

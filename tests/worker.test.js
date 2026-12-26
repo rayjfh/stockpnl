@@ -330,3 +330,129 @@ it("正式請求收到 520 仍查詢 Nasdaq 圖表", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+import { listedBreadth, otcBreadth } from "../scripts/breadth.js";
+it("收盤統計只取股票欄，保留零家數並排除漲跌停括號", () => {
+  const report = {
+    stat: "OK",
+    date: "20250715",
+    tables: [
+      {},
+      {
+        title: "漲跌證券數合計",
+        fields: ["類型", "股票", "整體市場"],
+        data: [
+          ["上漲(漲停)", "1,001(3)", "9,000"],
+          ["持平", "0", "10"],
+          ["下跌(跌停)", "31(0)", "8,000"],
+        ],
+      },
+    ],
+  };
+  expect(listedBreadth(report)).toEqual({
+    date: "2025-07-15",
+    up: 1001,
+    flat: 0,
+    down: 31,
+  });
+  expect(listedBreadth({ ...report, date: "20250230" })).toBeUndefined();
+  report.tables[1].data[1][1] = "";
+  expect(listedBreadth(report)).toBeUndefined();
+  expect(
+    otcBreadth([
+      {
+        Date: "1140715",
+        PriceRiseCompanyNumbers: "70",
+        PriceFlatCompanyNumbers: "2",
+        PriceDeclineCompanyNumbers: "0",
+      },
+    ]),
+  ).toEqual({ date: "2025-07-15", up: 70, flat: 2, down: 0 });
+});
+it("盤後代理只讀固定報表，隔離失敗的市場，不轉送來源憑證", async () => {
+  const origin = "https://rayjfh.github.io";
+  const url = "https://stockpnl.rayjfh917.workers.dev/api/breadth";
+  const upstream = vi.fn(async (url) =>
+    url.includes("tpex.org.tw")
+      ? Response.json([
+          {
+            Date: "1140715",
+            PriceRiseCompanyNumbers: "14",
+            PriceFlatCompanyNumbers: "5",
+            PriceDeclineCompanyNumbers: "9",
+          },
+        ])
+      : new Response(null, { status: 503 }),
+  );
+  vi.stubGlobal("fetch", upstream);
+  try {
+    expect(
+      (
+        await site.fetch(
+          new Request(url, { headers: { origin: "https://example.org" } }),
+          {},
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await site.fetch(
+          new Request(url, { method: "POST", headers: { origin } }),
+          {},
+        )
+      ).status,
+    ).toBe(405);
+    expect(upstream).not.toHaveBeenCalled();
+    const response = await site.fetch(
+      new Request(url, { headers: { origin, "X-API-Key": "test-only" } }),
+      {},
+    );
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    expect(await response.json()).toEqual({
+      otcBreadth: { date: "2025-07-15", up: 14, flat: 5, down: 9 },
+    });
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(upstream.mock.calls)).not.toContain("test-only");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("Worker 僅從 Pages 補回指定市場報表，不轉送查詢參數或金鑰", async () => {
+  const base = "https://stockpnl.rayjfh917.workers.dev";
+  const env = { ASSETS: { fetch: () => new Response(null, { status: 404 }) } };
+  const upstream = vi.fn(async () => Response.json({ report: true }));
+  vi.stubGlobal("fetch", upstream);
+  try {
+    for (const file of [
+      "market-overview.json",
+      "market-session.json",
+      "indices.json",
+    ]) {
+      const res = await site.fetch(
+        new Request(base + "/" + file + "?ignored=private-value", {
+          headers: { "X-API-Key": "secret-value" },
+        }),
+        env,
+      );
+      expect(await res.json()).toEqual({ report: true });
+      expect(upstream).toHaveBeenLastCalledWith(
+        "https://rayjfh.github.io/stockpnl/" + file,
+        expect.objectContaining({ redirect: "error" }),
+      );
+    }
+    expect(
+      (await site.fetch(new Request(base + "/private.json"), env)).status,
+    ).toBe(404);
+    expect(upstream).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(upstream.mock.calls)).not.toMatch(
+      /private-value|secret-value/,
+    );
+    upstream.mockResolvedValueOnce(new Response("<html>Missing</html>"));
+    expect(
+      (await site.fetch(new Request(base + "/indices.json"), env)).status,
+    ).toBe(503);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
