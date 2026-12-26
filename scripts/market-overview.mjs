@@ -1,4 +1,4 @@
-import { closingReports } from "./breadth.js";
+import { readClosingReports } from "./breadth.js";
 import { readFile, writeFile } from "node:fs/promises";
 
 const twse = "https://www.twse.com.tw/rwd/zh/";
@@ -46,11 +46,9 @@ export async function writeMarketOverview(load) {
         if (report.stat === "OK") data.margin = report;
       },
     ),
-    ...closingReports.map(({ key, url, parse }) =>
-      json(url, (report) => {
-        data[key] = parse(report);
-      }),
-    ),
+    readClosingReports((url) => load(url, JSON.parse)).then((reports) => {
+      Object.assign(data, reports);
+    }),
     json(
       "https://www.tpex.org.tw/www/zh-tw/afterTrading/indexSummary?response=json",
       (report) => {

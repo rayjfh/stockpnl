@@ -28,6 +28,6 @@ src/market.ts 的 MarketDataProvider 在前景載入行情，src/main.tsx 寫入
 
 ## 漲跌家數與貪婪指數
 
-Pages 與網站 Worker 共用 scripts/breadth.js。證交所 MI_INDEX 的股票欄及櫃買中心上櫃股票市場現況各自保留原交易日。Worker 的 GET /api/breadth 限既有網站來源，僅查這兩份公開報表，邊緣快取 10 分鐘。網頁用本機儲存保留日期較新的收盤家數，斷線可讀。網站 Worker 缺少 market-overview.json、market-session.json 或 indices.json 時，只會向 Pages 讀取這三個固定路徑的公開報表，快取五分鐘，不會轉送查詢字串或請求標頭。
+Pages 與網站 Worker 共用 scripts/breadth.js。證交所 MI_INDEX 的股票欄及櫃買中心上櫃股票市場現況各自保留原交易日。上櫃彙總表無法取得或欄位不完整時，改讀櫃買中心 OpenAPI 同一份統計。Worker 的 GET /api/breadth 限既有網站來源，僅查這兩份公開報表，邊緣快取 10 分鐘。網頁用本機儲存保留日期較新的收盤家數，斷線可讀。網站 Worker 缺少 market-overview.json、market-session.json 或 indices.json 時，只會向 Pages 讀取這三個固定路徑的公開報表，快取五分鐘，不會轉送查詢字串或請求標頭。
 
 市場指數頁開啟且位於前景時，已直連富果的使用者於台北平日 09:00 至 14:00 前依設定查詢一般股快照。含收盤後的資料等待時間，國定假日由報表日期檢核，舊交易日的快照不列入。設定僅手動時停止週期輪詢。兩市各一次請求，金鑰只送富果，原始報價不留存。只計有成交、漲跌已知的普通股，排除試撮與重複代號。兩市合計須為同日收盤，或同輪且時間差至多十秒的兩市快照。以較早的快照時間標示合計，同日正式收盤優先。貪婪指數為所選市場（上漲家數＋平盤家數的一半）除以三類總家數，乘 100 後四捨五入。

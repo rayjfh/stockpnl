@@ -183,7 +183,7 @@ function taipei(d, t) {
     d.replace(/(....)(..)(..)/, "$1-$2-$3") + "T" + t + "+08:00",
   );
 }
-async function json(url, { timeout, text = false, ...opts } = {}) {
+export async function json(url, { timeout, text = false, ...opts } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),

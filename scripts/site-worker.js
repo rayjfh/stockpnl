@@ -1,5 +1,5 @@
 import { readClosingReports } from "./breadth.js";
-import quotes from "./worker.js";
+import quotes, { json } from "./worker.js";
 
 const origins = new Set([
   "https://rayjfh.github.io",
@@ -15,28 +15,16 @@ const reports = new Set([
 
 async function publicReport(pathname) {
   try {
-    const response = await fetch(
-      "https://rayjfh.github.io/stockpnl" + pathname,
-      {
-        redirect: "error",
-        signal: AbortSignal.timeout(3500),
-        cf: { cacheEverything: true, cacheTtl: 300 },
-      },
-    );
-    if (
-      response.ok &&
-      response.headers.get("Content-Type")?.startsWith("application/json")
-    )
-      return new Response(response.body, {
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=60",
-        },
-      });
+    const report = await json("https://rayjfh.github.io/stockpnl" + pathname, {
+      timeout: 3500,
+      cf: { cacheEverything: true, cacheTtl: 300 },
+    });
+    return Response.json(report, {
+      headers: { "Cache-Control": "public, max-age=60" },
+    });
   } catch {
-    // The client retains its last valid local data.
+    return new Response(null, { status: 503 });
   }
-  return new Response(null, { status: 503 });
 }
 
 export default {
@@ -53,7 +41,12 @@ export default {
     if (req.method === "GET")
       return Response.json(
         breadth
-          ? await readClosingReports()
+          ? await readClosingReports((url) =>
+              json(url, {
+                timeout: 3400,
+                cf: { cacheEverything: true, cacheTtl: 600 },
+              }),
+            )
           : { service: "stockpnl-quotes-v1" },
         {
           headers: {

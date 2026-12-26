@@ -331,7 +331,11 @@ it("正式請求收到 520 仍查詢 Nasdaq 圖表", async () => {
   }
 });
 
-import { listedBreadth, otcBreadth } from "../scripts/breadth.js";
+import {
+  listedBreadth,
+  otcBreadth,
+  readClosingReports,
+} from "../scripts/breadth.js";
 it("收盤統計只取股票欄，保留零家數並排除漲跌停括號", () => {
   const report = {
     stat: "OK",
@@ -412,6 +416,9 @@ it("盤後代理只讀固定報表，隔離失敗的市場，不轉送來源憑�
       otcBreadth: { date: "2025-07-15", up: 14, flat: 5, down: 9 },
     });
     expect(upstream).toHaveBeenCalledTimes(2);
+    // The deployed Worker compatibility date supports manual redirects.
+    for (const [, options] of upstream.mock.calls)
+      expect(options.redirect).toBe("manual");
     expect(JSON.stringify(upstream.mock.calls)).not.toContain("test-only");
   } finally {
     vi.unstubAllGlobals();
@@ -438,7 +445,7 @@ it("Worker 僅從 Pages 補回指定市場報表，不轉送查詢參數或金�
       expect(await res.json()).toEqual({ report: true });
       expect(upstream).toHaveBeenLastCalledWith(
         "https://rayjfh.github.io/stockpnl/" + file,
-        expect.objectContaining({ redirect: "error" }),
+        expect.objectContaining({ redirect: "manual" }),
       );
     }
     expect(
@@ -455,4 +462,44 @@ it("Worker 僅從 Pages 補回指定市場報表，不轉送查詢參數或金�
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("櫃買中心彙總表依欄名取值，僅在缺漏時改查官方 OpenAPI", async () => {
+  const report = {
+    stat: "ok",
+    date: "20250715",
+    tables: [
+      {
+        title: "上櫃股票當日彙總資訊",
+        fields: [
+          "上漲家數",
+          "漲停家數",
+          "下跌家數",
+          "跌停家數",
+          "平盤家數",
+          "未成交(含暫停交易)家數",
+        ],
+        data: [["8", "2", "3", "1", "5", "6"]],
+      },
+    ],
+  };
+  const load = vi.fn(async (url) => {
+    if (url.includes("twse.com.tw")) throw Error();
+    if (url.includes("/openapi/"))
+      return [
+        {
+          Date: "1140715",
+          PriceRiseCompanyNumbers: "8",
+          PriceDeclineCompanyNumbers: "3",
+          PriceFlatCompanyNumbers: "5",
+        },
+      ];
+    return report;
+  });
+  const expected = { date: "2025-07-15", up: 8, flat: 5, down: 3 };
+  expect((await readClosingReports(load)).otcBreadth).toEqual(expected);
+  expect(load).toHaveBeenCalledTimes(2);
+  report.tables[0].fields[4] = "";
+  expect((await readClosingReports(load)).otcBreadth).toEqual(expected);
+  expect(load).toHaveBeenLastCalledWith(expect.stringContaining("/openapi/"));
 });

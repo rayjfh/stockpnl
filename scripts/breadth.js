@@ -1,6 +1,6 @@
 // Fixed public closing reports, shared by Pages and the stockpnl site Worker.
 function counts(rawDate, values) {
-  if (!/^\d{8}$/.test(rawDate)) return;
+  if (typeof rawDate !== "string" || !/^\d{8}$/.test(rawDate)) return;
   const date = rawDate.replace(/(....)(..)(..)/, "$1-$2-$3");
   const at = Date.parse(date);
   if (
@@ -36,6 +36,16 @@ export function listedBreadth(report) {
 }
 
 export function otcBreadth(report) {
+  if (report?.stat === "ok") {
+    const table = report.tables?.find(
+      (t) => t.title === "上櫃股票當日彙總資訊",
+    );
+    if (!table?.fields || !table?.data?.[0]) return;
+    const values = ["上漲家數", "平盤家數", "下跌家數"].map(
+      (label) => table.data[0][table.fields.indexOf(label)],
+    );
+    return counts(report.date, values);
+  }
   const row = report?.[0];
   if (!/^\d{7}$/.test(row?.Date)) return;
   return counts(String(Number(row.Date) + 19110000), [
@@ -45,34 +55,25 @@ export function otcBreadth(report) {
   ]);
 }
 
-export const closingReports = [
-  {
-    key: "breadth",
-    url: "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?type=MS&response=json",
-    parse: listedBreadth,
-  },
-  {
-    key: "otcBreadth",
-    url: "https://www.tpex.org.tw/openapi/v1/tpex_mainborad_highlight",
-    parse: otcBreadth,
-  },
-];
-
-export async function readClosingReports() {
-  const reports = {};
-  await Promise.all(
-    closingReports.map(async ({ key, url, parse }) => {
+export async function readClosingReports(read) {
+  async function firstValid(parse, urls) {
+    for (const url of urls) {
       try {
-        const response = await fetch(url, {
-          redirect: "error",
-          signal: AbortSignal.timeout(6000),
-          cf: { cacheEverything: true, cacheTtl: 600 },
-        });
-        if (response.ok) reports[key] = parse(await response.json());
+        const result = parse(await read(url));
+        if (result) return result;
       } catch {
-        // A delayed report on one exchange should not hide the other exchange.
+        // Try the other official format without blocking the other exchange.
       }
-    }),
-  );
-  return reports;
+    }
+  }
+  const [breadth, otcBreadthResult] = await Promise.all([
+    firstValid(listedBreadth, [
+      "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?type=MS&response=json",
+    ]),
+    firstValid(otcBreadth, [
+      "https://www.tpex.org.tw/web/stock/aftertrading/market_highlight/highlight_result.php?l=zh-tw&o=json",
+      "https://www.tpex.org.tw/openapi/v1/tpex_mainborad_highlight",
+    ]),
+  ]);
+  return { breadth, otcBreadth: otcBreadthResult };
 }

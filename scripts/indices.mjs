@@ -33,7 +33,7 @@ async function load(url, parse) {
       ],
       { maxBuffer: 16000000 },
     );
-    await parse(stdout);
+    return await parse(stdout);
   } catch {
     console.warn("無法取得", url);
   }
