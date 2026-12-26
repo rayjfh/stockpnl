@@ -1478,20 +1478,3 @@ dialog {
   color:var(--accent);
   font-size:12px;
 }
-
-.overview-quotes.market-five { grid-template-columns: repeat(6,minmax(0,1fr)); }
-.market-five .overview-tile { grid-column:span 2; display:flex; flex-direction:column; }
-.market-five .overview-tile:nth-child(n+4) { grid-column:span 3; }
-.market-five .overview-tile-heading {display:grid;gap:3px}
-.market-five .quote-source {display:block;line-height:1.45;font-size:11px;margin:5px 0;overflow-wrap:anywhere}
-.want-link {display:inline-flex;align-items:center;min-height:44px;margin-top:auto;color:var(--accent);font-size:13px;font-weight:600}
-.market-five .want-link {margin-bottom:-6px}
-@media(max-width:360px){
-  .overview-quotes.market-five {gap:5px}
-  .market-five .overview-tile strong {font-size:14px}
-  .market-five .overview-tile p {font-size:12px}
-}
-@media(min-width:850px){
-  .overview-quotes.market-five {grid-template-columns:repeat(5,minmax(0,1fr))}
-  .market-five .overview-tile:nth-child(n) {grid-column:span 1}
-}

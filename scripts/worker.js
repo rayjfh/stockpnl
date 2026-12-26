@@ -425,8 +425,6 @@ export async function indices(env, read = json) {
   const result = {
     status,
     TAIEX,
-    TX_DAY: day,
-    TX_NIGHT: night,
     TX: (night?.at || 0) > (day?.at || 0) ? night : day,
     SOX,
   };
@@ -435,7 +433,6 @@ export async function indices(env, read = json) {
     !day ? txClose(read).catch(() => null) : null,
     !SOX ? soxClose(read).catch(() => null) : null,
   ]);
-  result.TX_DAY ??= dailyTx;
   for (const [id, close] of [
     ["TX", dailyTx],
     ["SOX", dailySox],
@@ -443,7 +440,7 @@ export async function indices(env, read = json) {
     if (close && close.at > (result[id]?.at ?? 0)) result[id] = close;
   }
   if (backup) {
-    for (const id of ["TAIEX", "TX", "SOX", "TX_DAY", "TX_NIGHT"]) {
+    for (const id of ["TAIEX", "TX", "SOX"]) {
       const q = backup[id];
       if (
         !q ||

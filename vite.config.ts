@@ -4,7 +4,6 @@ import tailwind from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
-  build: { rollupOptions: { input: ["index.html", "board.html"] } },
   plugins: [
     react(),
     tailwind(),
@@ -34,7 +33,6 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/\/board\.html$/],
         maximumFileSizeToCacheInBytes: 10000000,
         globPatterns: [
           "indices.json",
@@ -44,17 +42,5 @@ export default defineConfig({
         ],
       },
     }),
-    {
-      name: "board-manifest",
-      enforce: "post",
-      transformIndexHtml: {
-        order: "post",
-        handler(html, ctx) {
-          return ctx.path.endsWith("/board.html")
-            ? html.replace("manifest.webmanifest", "board.webmanifest")
-            : html;
-        },
-      },
-    },
   ],
 });

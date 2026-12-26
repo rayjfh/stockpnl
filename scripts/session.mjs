@@ -25,8 +25,7 @@ async function read(url, options = {}) {
 const current = await indices({}, read);
 console.log("TWSE / TX day / TX night / SOX", current.status);
 const data = {};
-const keys = ["TX", "TX_DAY", "TX_NIGHT", "SOX", "TAIEX"];
-for (const id of keys) {
+for (const id of ["TX", "SOX", "TAIEX"]) {
   const quote = current[id];
   if (quote) {
     data[id] = {
@@ -58,7 +57,7 @@ if (process.env.GITHUB_ACTIONS) {
     const previous = await read(
       "https://rayjfh.github.io/stockpnl/market-session.json",
     );
-    for (const id of keys) {
+    for (const id of ["TAIEX", "SOX", "TX"]) {
       const old = previous[id];
       if (
         old?.price > 0 &&

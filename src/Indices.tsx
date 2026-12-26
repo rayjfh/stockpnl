@@ -1,10 +1,7 @@
-import { Watchlist } from "./Watchlist";
-import { feed, connected } from "./feed";
 import { MarketOverview, marketOverview } from "./MarketOverview";
 import { endpoint, request } from "./market";
 import { db, indexSnapshot, type IndexSnapshot } from "./db";
 const ids = ["TAIEX", "TX", "SOX"] as const;
-const overviewIds = [...ids, "TX_DAY", "TX_NIGHT"];
 const time = new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei",
   dateStyle: "short",
@@ -61,7 +58,6 @@ export function Indices({
   online: boolean;
 }) {
   const url = endpoint;
-  const linked = connected();
   const [overview, setOverview] = useState(() => marketOverview.parse({}));
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [backup, setBackup] = useState<Record<string, IndexSnapshot>>({});
@@ -76,27 +72,17 @@ export function Indices({
       running = false;
     async function update() {
       tick(Date.now());
-      if ((!url && !linked) || !online || document.hidden || running) return;
+      if (!url || !online || document.hidden || running) return;
       running = true;
       spin(true);
       try {
-        const [result, shared] = await Promise.all([
-          url ? request(url, { indices: true }).catch(() => null) : null,
-          linked ? feed("indices").catch(() => null) : null,
-        ]);
+        const result = await request(url, { indices: true }).catch(() => null);
         if (!active) return;
         const fresh: Record<string, IndexSnapshot> = {};
-        for (const id of overviewIds) {
+        for (const id of ids) {
           const parsed = indexSnapshot.safeParse(result?.[id]);
           if (parsed.success && parsed.data.at <= Date.now() + 60000)
             fresh[id] = parsed.data;
-          const row = indexSnapshot.safeParse(shared?.[id]);
-          if (
-            row.success &&
-            row.data.at <= Date.now() + 60000 &&
-            row.data.at > (fresh[id]?.at ?? 0)
-          )
-            fresh[id] = row.data;
         }
         fail(
           ids.filter((id) => !fresh[id] || fresh[id].delay.includes("備援")),
@@ -130,7 +116,7 @@ export function Indices({
     spin(false);
     void update();
     const timer =
-      seconds && (url || linked) && online
+      seconds && url && online
         ? window.setInterval(update, seconds * 1000)
         : undefined;
     const clock = window.setInterval(() => tick(Date.now()), 30000);
@@ -141,7 +127,7 @@ export function Indices({
       clearInterval(clock);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [url, online, seconds, retry, linked]);
+  }, [url, online, seconds, retry]);
 
   const levels = useLiveQuery(() => db.indexLevels.toArray());
   const [items, set] = useState(read),
@@ -172,7 +158,7 @@ export function Indices({
     loadFile("market-session.json")
       .then((data) => {
         const values: Record<string, IndexSnapshot> = {};
-        for (const id of overviewIds) {
+        for (const id of Object.keys(defaults)) {
           const r = indexSnapshot.safeParse(data?.[id]);
           if (r.success && r.data.at <= Date.now() + 60000)
             values[id] = {
@@ -236,42 +222,12 @@ export function Indices({
         }
       : daily;
   }
-  function sessionQuote(session: "日盤" | "夜盤") {
-    const day = session === "日盤";
-    const key = day ? "TX_DAY" : "TX_NIGHT";
-    const recent = [
-      live[key],
-      backup[key],
-      live.TX,
-      backup.TX,
-      cached?.find((r) => r.id === "TX"),
-    ]
-      .filter(
-        (q): q is IndexSnapshot =>
-          !!q && q.name.includes(session) && q.at <= now + 60000,
-      )
-      .sort((a, b) => b.at - a.at)[0];
-    const close = day ? quotes.TX : undefined;
-    if (
-      close &&
-      (!recent || Date.parse(close.date + "T13:45:00+08:00") > recent.at)
-    )
-      return { ...close, delay: "收盤" };
-    return (
-      recent && {
-        ...recent,
-        date: recent.delay.includes("僅提供日期")
-          ? new Date(recent.at).toISOString().slice(0, 10)
-          : time.format(recent.at),
-      }
-    );
-  }
   return (
     <section>
       <div className="status">
         {!online
           ? "離線 · 已暫停更新"
-          : !url && !linked
+          : !url
             ? "尚未連接指數 Worker · 使用備援或手動資料"
             : seconds
               ? "前景每 " + seconds + " 秒查詢 · 台北時間"
@@ -291,12 +247,9 @@ export function Indices({
         retry={retry}
         data={overview}
         taiex={overviewQuote("TAIEX")}
-        day={sessionQuote("日盤")}
-        night={sessionQuote("夜盤")}
-        sox={overviewQuote("SOX")}
+        futures={overviewQuote("TX")}
         loading={overviewLoading || loading}
       />
-      <Watchlist onConnect={() => refresh((n) => n + 1)} />
       <h2 className="index-custom-title">自訂追蹤指數</h2>
       <div className="index-grid">
         {items.map(({ id, label }, i) => {
