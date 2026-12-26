@@ -1,0 +1,21 @@
+services:
+  market-data:
+    image: node:24-alpine
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+      - history:/data
+    ports:
+      - "127.0.0.1:8910:8910"
+    environment:
+      MARKET_TOKEN: "${MARKET_TOKEN:?Set MARKET_TOKEN in .env}"
+      DASHBOARD: "${DASHBOARD:?Set DASHBOARD in .env}"
+      ORIGINS: https://rayjfh.github.io
+      ALPACA_KEY: "${ALPACA_KEY:-}"
+      ALPACA_SECRET: "${ALPACA_SECRET:-}"
+volumes:
+  history:

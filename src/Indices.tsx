@@ -1,3 +1,5 @@
+import { Watchlist } from "./Watchlist";
+import { feed, connected } from "./feed";
 import { MarketOverview, marketOverview } from "./MarketOverview";
 import { endpoint, request } from "./market";
 import { db, indexSnapshot, type IndexSnapshot } from "./db";
@@ -59,6 +61,7 @@ export function Indices({
   online: boolean;
 }) {
   const url = endpoint;
+  const linked = connected();
   const [overview, setOverview] = useState(() => marketOverview.parse({}));
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [backup, setBackup] = useState<Record<string, IndexSnapshot>>({});
@@ -73,17 +76,27 @@ export function Indices({
       running = false;
     async function update() {
       tick(Date.now());
-      if (!url || !online || document.hidden || running) return;
+      if ((!url && !linked) || !online || document.hidden || running) return;
       running = true;
       spin(true);
       try {
-        const result = await request(url, { indices: true }).catch(() => null);
+        const [result, shared] = await Promise.all([
+          url ? request(url, { indices: true }).catch(() => null) : null,
+          linked ? feed("indices").catch(() => null) : null,
+        ]);
         if (!active) return;
         const fresh: Record<string, IndexSnapshot> = {};
         for (const id of overviewIds) {
           const parsed = indexSnapshot.safeParse(result?.[id]);
           if (parsed.success && parsed.data.at <= Date.now() + 60000)
             fresh[id] = parsed.data;
+          const row = indexSnapshot.safeParse(shared?.[id]);
+          if (
+            row.success &&
+            row.data.at <= Date.now() + 60000 &&
+            row.data.at > (fresh[id]?.at ?? 0)
+          )
+            fresh[id] = row.data;
         }
         fail(
           ids.filter((id) => !fresh[id] || fresh[id].delay.includes("備援")),
@@ -117,7 +130,7 @@ export function Indices({
     spin(false);
     void update();
     const timer =
-      seconds && url && online
+      seconds && (url || linked) && online
         ? window.setInterval(update, seconds * 1000)
         : undefined;
     const clock = window.setInterval(() => tick(Date.now()), 30000);
@@ -128,7 +141,7 @@ export function Indices({
       clearInterval(clock);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [url, online, seconds, retry]);
+  }, [url, online, seconds, retry, linked]);
 
   const levels = useLiveQuery(() => db.indexLevels.toArray());
   const [items, set] = useState(read),
@@ -258,7 +271,7 @@ export function Indices({
       <div className="status">
         {!online
           ? "離線 · 已暫停更新"
-          : !url
+          : !url && !linked
             ? "尚未連接指數 Worker · 使用備援或手動資料"
             : seconds
               ? "前景每 " + seconds + " 秒查詢 · 台北時間"
@@ -283,6 +296,7 @@ export function Indices({
         sox={overviewQuote("SOX")}
         loading={overviewLoading || loading}
       />
+      <Watchlist onConnect={() => refresh((n) => n + 1)} />
       <h2 className="index-custom-title">自訂追蹤指數</h2>
       <div className="index-grid">
         {items.map(({ id, label }, i) => {

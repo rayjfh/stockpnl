@@ -1,0 +1,155 @@
+.board-shell {
+  width: min(1100px, 92%);
+  margin: auto;
+  padding: calc(18px + env(safe-area-inset-top)) 0
+    calc(32px + env(safe-area-inset-bottom));
+}
+.board-shell h1,
+.watch-line,
+.watch summary,
+.watch-actions,
+.watch-groups,
+.watch-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-shell h1 {
+  font-size: 25px;
+  font-weight: 750;
+}
+.board-shell h1 svg {
+  color: var(--accent);
+}
+.watch {
+  margin: 24px 0;
+  min-width: 0;
+}
+.watch-line {
+  justify-content: space-between;
+}
+.watch h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.watch-line button,
+.watch button,
+.watch summary,
+.watch a {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+.watch button,
+.watch summary,
+.watch small {
+  color: var(--muted);
+}
+.watch-tabs {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  gap: 0;
+}
+.watch-tabs button {
+  padding: 0 18px;
+}
+.watch button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+.watch-groups {
+  overflow-x: auto;
+  white-space: nowrap;
+  margin: 12px 0;
+  scrollbar-width: none;
+}
+.watch input {
+  background: var(--card);
+  border: 1px solid var(--control);
+  padding: 0 12px;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+.watch .add-watch {
+  background: var(--accent);
+  color: var(--bg);
+}
+.watch small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.watch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 750px) {
+  .watch-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.watch-tile {
+  position: relative;
+  overflow-wrap: anywhere;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(10px, 3vw, 20px);
+  font-variant-numeric: tabular-nums;
+}
+.watch-tile.wide {
+  grid-column: span 2;
+}
+.watch-tile strong {
+  font-size: 16px;
+}
+.watch-tile b {
+  display: block;
+  font-size: clamp(19px, 5.2vw, 26px);
+  letter-spacing: -0.03em;
+  margin-top: 10px;
+}
+.watch-tile > small:last-child {
+  margin-top: 10px;
+}
+.watch-tile svg[aria-label] {
+  width: 100%;
+  height: 36px;
+  margin-top: 12px;
+}
+.watch-actions {
+  flex-wrap: wrap;
+  margin-top: 8px;
+  gap: 0;
+  justify-content: space-between;
+  user-select: none;
+}
+.watch-actions button {
+  padding: 0;
+  flex: 1;
+}
+.watch-actions svg {
+  width: 18px;
+}
+.watch details {
+  margin: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.watch details form {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+.watch a {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+}
