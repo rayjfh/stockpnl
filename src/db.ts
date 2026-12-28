@@ -44,7 +44,31 @@ export type IndexSnapshot = z.infer<typeof indexSnapshot>;
 const cachedIndex = indexSnapshot.extend({
   id: z.enum(["TAIEX", "TX", "SOX"]),
 });
+export const feedConfig = z
+  .object({
+    id: z.literal("quotes"),
+    url: z
+      .string()
+      .max(512)
+      .refine((value) => {
+        try {
+          const u = new URL(value);
+          return (
+            ["https:", "http:"].includes(u.protocol) &&
+            !u.username &&
+            !u.password &&
+            !/[?#\\\s]/.test(value) &&
+            /^https?:\/\//i.test(value)
+          );
+        } catch {
+          return false;
+        }
+      }),
+    enabled: z.boolean(),
+  })
+  .strict();
 export class Database extends Dexie {
+  feeds!: Table<z.infer<typeof feedConfig>, string>;
   indexCache!: Table<z.infer<typeof cachedIndex>, string>;
   indexLevels!: Table<z.infer<typeof indexLevel>, string>;
   portfolios!: Table<z.infer<typeof portfolio>, string>;
@@ -69,6 +93,7 @@ export class Database extends Dexie {
       );
     this.version(3).stores({ indexLevels: "id" });
     this.version(4).stores({ indexCache: "id" });
+    this.version(5).stores({ feeds: "id" });
   }
 }
 export const db = new Database();
@@ -153,7 +178,8 @@ export async function remove(e: Entry) {
 }
 const backup = z
   .object({
-    version: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+    version: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+    feeds: feedConfig.array().max(1).optional(),
     indexCache: cachedIndex.array().default([]),
     indexLevels: indexLevel.array().default([]),
     portfolios: portfolio.array().min(1),
@@ -168,7 +194,7 @@ const backup = z
 export function dump() {
   return db.transaction("r", db.tables, async () =>
     Object.fromEntries([
-      ["version", 4],
+      ["version", 5],
       ...(await Promise.all(
         db.tables.map(async (t) => [t.name, await t.toArray()]),
       )),
@@ -186,8 +212,11 @@ export async function restore(data: unknown) {
   validate([...b.holdings, ...b.transactions]);
   await db.transaction("rw", db.tables, async () => {
     for (const t of db.tables) {
+      if (t.name === "feeds" && !b.feeds) continue;
       const rows =
-        b[t.name as keyof typeof schema | "indexLevels" | "indexCache"];
+        b[
+          t.name as keyof typeof schema | "indexLevels" | "indexCache" | "feeds"
+        ] ?? [];
       for (const row of rows)
         if ("p" in row && !ids.has(row.p)) throw Error("組合遺失");
       await t.clear();

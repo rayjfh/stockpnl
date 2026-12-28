@@ -1,3 +1,5 @@
+import { fetchFeed } from "./feed";
+import { localFuture, supplement } from "../scripts/feed";
 import { MarketOverview, marketOverview } from "./MarketOverview";
 import { endpoint, request } from "./market";
 import { db, indexSnapshot, type IndexSnapshot } from "./db";
@@ -59,7 +61,11 @@ export function Indices({
   online: boolean;
   openSettings: () => void;
 }) {
-  const url = endpoint;
+  const url =
+    import.meta.env.VITE_LOCAL_INDICES === "1" ? "/local-indices" : endpoint;
+  const feed = useLiveQuery(() => db.feeds.get("quotes"));
+  const feedUrl = feed?.enabled ? feed.url : "";
+  const [notice, setNotice] = useState("");
   const [overview, setOverview] = useState(() => marketOverview.parse({}));
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [backup, setBackup] = useState<Record<string, IndexSnapshot>>({});
@@ -74,11 +80,14 @@ export function Indices({
       running = false;
     async function update() {
       tick(Date.now());
-      if (!url || !online || document.hidden || running) return;
+      if ((!url && !feedUrl) || !online || document.hidden || running) return;
       running = true;
       spin(true);
       try {
-        const result = await request(url, { indices: true }).catch(() => null);
+        const [result, custom] = await Promise.all([
+          url ? request(url, { indices: true }).catch(() => null) : null,
+          feedUrl ? fetchFeed(feedUrl).catch(() => null) : null,
+        ]);
         if (!active) return;
         const fresh: Record<string, IndexSnapshot> = {};
         for (const id of ids) {
@@ -86,6 +95,18 @@ export function Indices({
           if (parsed.success && parsed.data.at <= Date.now() + 60000)
             fresh[id] = parsed.data;
         }
+        const tx = localFuture(custom?.TXF);
+        if (custom) supplement(fresh, custom);
+        if (tx) fresh.TX = tx;
+        setNotice(
+          !feedUrl
+            ? ""
+            : tx
+              ? "台指期 · 內網 TXF"
+              : custom
+                ? "內網台指期缺值或過期，使用備援"
+                : "內網無法連線，使用備援",
+        );
         fail(
           ids.filter((id) => !fresh[id] || fresh[id].delay.includes("備援")),
         );
@@ -118,7 +139,7 @@ export function Indices({
     spin(false);
     void update();
     const timer =
-      seconds && url && online
+      seconds && (url || feedUrl) && online
         ? window.setInterval(update, seconds * 1000)
         : undefined;
     const clock = window.setInterval(() => tick(Date.now()), 30000);
@@ -129,7 +150,7 @@ export function Indices({
       clearInterval(clock);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [url, online, seconds, retry]);
+  }, [url, feedUrl, online, seconds, retry]);
 
   const levels = useLiveQuery(() => db.indexLevels.toArray());
   const [items, set] = useState(read),
@@ -229,7 +250,7 @@ export function Indices({
       <div className="status">
         {!online
           ? "離線 · 已暫停更新"
-          : !url
+          : !url && !feedUrl
             ? "尚未連接指數 Worker · 使用備援或手動資料"
             : seconds
               ? "前景每 " + seconds + " 秒查詢 · 台北時間"
@@ -244,6 +265,7 @@ export function Indices({
           </button>
         )}
       </div>
+      {online && feedUrl && notice && <small role="status">{notice}</small>}
       <MarketOverview
         seconds={seconds}
         openSettings={openSettings}

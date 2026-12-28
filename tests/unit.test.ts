@@ -269,3 +269,39 @@ it("快照限台北平日開盤至盤後收集時段", () => {
   expect(open("2025-07-15T14:00:00")).toBe(false);
   expect(open("2025-07-19T10:00:00")).toBe(false);
 });
+
+it("v4 升級保留庫存，新增的行情設定預設空白", async () => {
+  const old = new Dexie("feedMigration");
+  old.version(4).stores({ ...schema, indexLevels: "id", indexCache: "id" });
+  await old.table("holdings").put(h);
+  old.close();
+  const next = new Database("feedMigration");
+  expect(await next.holdings.get(h.id)).toEqual(h);
+  expect(await next.feeds.count()).toBe(0);
+  await next.delete();
+});
+it("JSON 還原內網網址與開關，舊備份不變更設定，無效網址不會清空帳本", async () => {
+  const config = {
+    id: "quotes" as const,
+    url: "https://quotes.example.org/api/quotes",
+    enabled: true,
+  };
+  await db.feeds.put(config);
+  const backup = await dump();
+  expect(backup.feeds).toEqual([config]);
+  await db.feeds.clear();
+  await restore(backup);
+  expect(await db.feeds.get("quotes")).toEqual(config);
+  await restore({ ...backup, version: 4, feeds: undefined });
+  expect(await db.feeds.get("quotes")).toEqual(config);
+  for (const url of [
+    "javascript:alert(1)",
+    "https://user:pass@host.local/api",
+    "https://example.com/?key=bad",
+  ]) {
+    await expect(
+      restore({ ...backup, feeds: [{ ...config, url }] }),
+    ).rejects.toThrow();
+    expect(await dump()).toEqual(backup);
+  }
+});

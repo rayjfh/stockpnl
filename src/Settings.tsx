@@ -1,6 +1,7 @@
 import { disconnect, configured } from "./fugle";
 import { useEffect, useState } from "react";
 import { db, dump, restore, reset } from "./db";
+import { FeedSettings } from "./FeedSettings";
 import { endpoint } from "./market";
 import { useLiveQuery } from "dexie-react-hooks";
 function download(name: string, data: string) {
@@ -58,6 +59,7 @@ export function Settings({
   return (
     <>
       <h2>設定與資料管理</h2>
+      <FeedSettings />
       <label>
         行情更新頻率
         <select value={seconds} onChange={(e) => change(e.target.value)}>
@@ -104,7 +106,14 @@ export function Settings({
             if (!f) return;
             try {
               const data = JSON.parse(await f.text());
-              if (confirm("將覆蓋目前所有組合，確定還原？")) {
+              const feed = data?.feeds?.[0];
+              const detail = feed
+                ? "\n行情網址將一併還原" +
+                  (feed.enabled ? "並啟用" : "（停用）") +
+                  "\n" +
+                  feed.url
+                : "";
+              if (confirm("將覆蓋目前所有組合，確定還原？" + detail)) {
                 await restore(data);
                 location.reload();
               }

@@ -404,13 +404,18 @@ async function soxClose(read) {
     "備援盤後日資料 · 僅提供日期",
   );
 }
-export async function indices(env, read = json) {
+export async function indices(env, read = json, preferredTX) {
   const status = [];
   const backupRequest = env.BACKUP_URL
     ? json(env.BACKUP_URL, { cf: { cacheTtl: 60 } }).catch(() => null)
     : null;
   const [TAIEX, day, night, SOX] = await Promise.all(
-    [taiex(read), tx(false, read), tx(true, read), sox(env, read)].map((p, i) =>
+    [
+      taiex(read),
+      preferredTX ? Promise.resolve(preferredTX) : tx(false, read),
+      preferredTX ? Promise.resolve(null) : tx(true, read),
+      sox(env, read),
+    ].map((p, i) =>
       p
         .then((q) => {
           status[i] = q ? "ok" : "empty";

@@ -51,6 +51,7 @@ import {
   connect,
   endpoint,
   discover,
+  withLocalBackup,
 } from "./market";
 import { Chart, Spark, fakePoints } from "./Chart";
 import { Editor, type Form } from "./Editor";
@@ -245,9 +246,11 @@ function App() {
         return;
       }
 
-      const list = direct
-        ? await directQuotes(symbols.split(","))
-        : await market.fetch(symbols.split(","));
+      const codes = symbols.split(",");
+      const list = await withLocalBackup(
+        codes,
+        direct ? directQuotes(codes) : market.fetch(codes),
+      );
       if (endpoint && list.some((q) => q.delay.includes("盤後")))
         msg("盤中報價不足，部分股票僅有盤後資料");
       batch.current = Date.now();

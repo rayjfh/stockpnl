@@ -6,6 +6,7 @@
   "scripts": {
     "test": "vitest run tests/unit.test.ts tests/worker.test.js",
     "dev": "vite",
+    "lan": "node scripts/serve-lan.mjs",
     "check": "tsc --noEmit",
     "lint": "eslint src tests",
     "build": "vite build",

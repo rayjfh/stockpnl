@@ -1,3 +1,6 @@
+import { db } from "./db";
+import { fetchFeed } from "./feed";
+import { stockRows } from "../scripts/feed";
 import { quote, isTaiwan, type Quote } from "./model";
 export interface MarketDataProvider {
   fetch(symbols: string[]): Promise<Quote[]>;
@@ -137,4 +140,36 @@ export function sample() {
       delay: "模擬",
     })),
   };
+}
+
+export async function withLocalBackup(
+  symbols: string[],
+  primary: Promise<Quote[]>,
+) {
+  let rows: Quote[] = [];
+  let failure: unknown;
+  try {
+    rows = await primary;
+  } catch (error) {
+    failure = error;
+  }
+  const missing = new Set(symbols.filter((s) => !rows.some((q) => q.s === s)));
+  if (missing.size) {
+    try {
+      const feed = await db.feeds.get("quotes");
+      const backup = feed?.enabled
+        ? stockRows(await fetchFeed(feed.url))
+        : import.meta.env.VITE_LOCAL_INDICES === "1"
+          ? await request("/local-stocks", {}, 9500)
+          : [];
+      for (const item of backup) {
+        const q = quote.safeParse(item);
+        if (q.success && missing.delete(q.data.s)) rows.push(q.data);
+      }
+    } catch {
+      /* Keep valid primary quotes. */
+    }
+  }
+  if (!rows.length && failure) throw failure;
+  return rows;
 }

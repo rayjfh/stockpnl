@@ -556,3 +556,64 @@ it("盤後定時更新可補齊上櫃，不得以舊檔覆蓋交易所或轉送�
       withClosingBackup({}, { breadth: { ...original, ...invalid } }),
     ).toEqual({});
 });
+
+import { localFuture, localIndices, localStocks } from "../scripts/lan.js";
+it("內網 TXF 使用秒級時間，拒絕過期、未來與無效報價", () => {
+  const row = { time: 1700000000, price: 210, prev: 200 },
+    now = row.time * 1000;
+  expect(localFuture(row, now + 300000)).toMatchObject({
+    at: now,
+    change: 10,
+    percent: 5,
+  });
+  expect(localFuture(row, now + 300001)).toBeUndefined();
+  expect(localFuture(row, now - 10001)).toBeUndefined();
+  expect(localFuture({ ...row, prev: 0 }, now)).toBeUndefined();
+});
+it("內網優先供應台指期，缺值時恢復官方查詢", async () => {
+  const read = vi.fn(async () => {
+    throw Error("offline");
+  });
+  const official = (env, _, tx) => indices(env, read, tx);
+  const data = {
+    TXF: { time: Math.floor(Date.now() / 1000), price: 300, prev: 305 },
+  };
+  const result = await localIndices(
+    "local",
+    async () => Response.json(data),
+    official,
+  );
+  expect(result.TX.source).toBe("內網 TXF");
+  expect(JSON.stringify(read.mock.calls)).not.toContain("taifex.com.tw");
+  await localIndices(
+    "local",
+    async () => {
+      throw Error();
+    },
+    official,
+  );
+  expect(JSON.stringify(read.mock.calls)).toContain("taifex.com.tw");
+});
+
+it("加權與費半只補缺漏，股票用台北時間且排除過期和無效代號", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const time = new Date(now * 1000 + 28800000)
+    .toISOString()
+    .slice(0, 19)
+    .replaceAll("-", "")
+    .replace("T", " ");
+  const row = { price: 110, prev: 100, time };
+  const load = async () =>
+    Response.json({
+      t00: row,
+      "^SOX": { ...row, time: now },
+      1234: row,
+      1235: { ...row, time: "20250230 12:00:00" },
+    });
+  const result = await localIndices("local", load, async () => ({
+    SOX: { source: "primary" },
+  }));
+  expect(result.TAIEX.at).toBe(now * 1000);
+  expect(result.SOX.source).toBe("primary");
+  expect((await localStocks("local", load)).map((q) => q.s)).toEqual(["1234"]);
+});

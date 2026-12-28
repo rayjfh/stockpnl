@@ -1527,3 +1527,19 @@ dialog {
   font-size: 13px;
   font-weight: 600;
 }
+.feed-settings {
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+  margin-block: 16px;
+}
+.feed-settings input[type="url"] {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  background: var(--card);
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  padding: 8px;
+}
+.feed-settings button { min-height: 44px; }
+.feed-settings [role="status"]:empty { display: none; }
