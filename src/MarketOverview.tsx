@@ -42,6 +42,17 @@ export const marketOverview = closingReports.extend({
 
 type Quote = z.infer<typeof quote>;
 const number = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
+const whole = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 0 });
+const points = new Intl.NumberFormat("zh-TW", {
+  maximumFractionDigits: 0,
+  signDisplay: "exceptZero",
+  useGrouping: false,
+});
+const rate = new Intl.NumberFormat("zh-TW", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: "exceptZero",
+});
 const signed = new Intl.NumberFormat("zh-TW", {
   maximumFractionDigits: 2,
   signDisplay: "exceptZero",
@@ -133,7 +144,9 @@ export function MarketOverview({
   loading,
   seconds,
   openSettings,
+  refreshControl,
 }: {
+  refreshControl: ReactNode;
   seconds: number;
   openSettings: () => void;
   data?: z.infer<typeof marketOverview>;
@@ -204,19 +217,28 @@ export function MarketOverview({
   ];
   return (
     <section className="market-overview" aria-label="台股市場概覽">
-      <h2>台股市場概覽</h2>
+      <div className="overview-heading">
+        <h2>台股市場概覽</h2>
+        {refreshControl}
+      </div>
       <div className="overview-quotes">
         {indices.map(({ label, quote, history }) => (
           <Tile key={label} title={label} date={quote?.date}>
             {quote ? (
               <>
                 <strong className={color(quote.change)}>
-                  {number.format(quote.price)}
+                  {(label === "加權指數" ? whole : number).format(quote.price)}
                 </strong>
-                <p className={color(quote.change)}>
-                  {quote.change === null ? "—" : signed.format(quote.change)}
+                <p className={"quote-move " + color(quote.change)}>
+                  <span>
+                    {quote.change === null
+                      ? "—"
+                      : (label === "櫃買指數" ? signed : points).format(
+                          quote.change,
+                        )}
+                  </span>
                   {quote.percent !== null && (
-                    <span>{signed.format(quote.percent)}%</span>
+                    <span>{rate.format(quote.percent)}%</span>
                   )}
                 </p>
                 <History values={history} />
@@ -236,7 +258,12 @@ export function MarketOverview({
             : "盤後 · " + breadth.date)
         }
       >
-        <div className="breadth-scope" role="group" aria-label="漲跌家數市場">
+        <div
+          data-scope={scope}
+          className="breadth-scope"
+          role="group"
+          aria-label="漲跌家數市場"
+        >
           {(Object.keys(markets) as Scope[]).map((key) => (
             <button
               key={key}

@@ -99,13 +99,11 @@ export function Indices({
         if (custom) supplement(fresh, custom);
         if (tx) fresh.TX = tx;
         setNotice(
-          !feedUrl
+          !feedUrl || tx
             ? ""
-            : tx
-              ? "台指期 · 內網 TXF"
-              : custom
-                ? "內網台指期缺值或過期，使用備援"
-                : "內網無法連線，使用備援",
+            : custom
+              ? "內網台指期缺值或過期，使用備援"
+              : "內網無法連線，使用備援",
         );
         fail(
           ids.filter((id) => !fresh[id] || fresh[id].delay.includes("備援")),
@@ -247,26 +245,19 @@ export function Indices({
   }
   return (
     <section>
-      <div className="status">
-        {!online
-          ? "離線 · 已暫停更新"
-          : !url && !feedUrl
-            ? "尚未連接指數 Worker · 使用備援或手動資料"
-            : seconds
-              ? "前景每 " + seconds + " 秒查詢 · 台北時間"
-              : "手動更新 · 台北時間"}
-        {online && (
-          <button
-            className="outline"
-            disabled={busy}
-            onClick={() => refresh((n) => n + 1)}
-          >
-            {busy ? "查詢中…" : "更新指數"}
-          </button>
-        )}
-      </div>
       {online && feedUrl && notice && <small role="status">{notice}</small>}
       <MarketOverview
+        refreshControl={
+          online && (
+            <button
+              className="outline"
+              disabled={busy}
+              onClick={() => refresh((n) => n + 1)}
+            >
+              {busy ? "查詢中…" : "更新指數"}
+            </button>
+          )
+        }
         seconds={seconds}
         openSettings={openSettings}
         online={online}

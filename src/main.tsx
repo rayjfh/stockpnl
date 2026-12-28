@@ -507,7 +507,7 @@ function App() {
             <img src={import.meta.env.BASE_URL + "stock-192.png"} />
             StockPnL
           </button>
-          <nav>
+          <nav data-page={page}>
             {nav.map((v, i) => {
               const Icon = icons[i];
               return (
@@ -542,11 +542,20 @@ function App() {
         </div>
       </header>
       <main className="wrap">
-        <div className="heading">
+        <div className={page === 2 ? "heading market-heading" : "heading"}>
           <div className="flex items-center gap-4">
             <h1>{nav[page]}</h1>
             {page !== 2 && portfolioMenu}
           </div>
+          {page === 2 && (
+            <small>
+              {!online
+                ? "離線 · 已暫停更新"
+                : Number(seconds)
+                  ? "前景每 " + seconds + " 秒查詢 · 台北時間"
+                  : "手動更新 · 台北時間"}
+            </small>
+          )}
           {page !== 2 && (
             <div className="flex gap-3">
               <button
