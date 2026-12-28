@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
-import { fetchFeed, validateFeed, allowedFeed } from "./feed";
+import { fetchFeed, validateFeed } from "./feed";
 import { localFuture, stockRows, supplement } from "../scripts/feed";
 
 export function FeedSettings() {
@@ -42,7 +42,7 @@ export function FeedSettings() {
       );
     } catch (e) {
       show(
-        e instanceof Error && /^(請填|HTTP |行情格式)/.test(e.message)
+        e instanceof Error && (test || e.message.startsWith("請填"))
           ? e.message
           : test
             ? "連線失敗，請檢查 VPN、HTTPS 憑證與 CORS。"
@@ -84,16 +84,6 @@ export function FeedSettings() {
         />
       </label>
       <p>台指期優先，個股、加權及費半備援。備份會保留網址與開關。</p>
-      {value.trim() && !allowedFeed(value) && (
-        <p role="alert">
-          這個網址不在本站連線允許清單。可先儲存，放行後才能連線。
-        </p>
-      )}
-      {value.trim().startsWith("http://") && location.protocol === "https:" && (
-        <p role="alert">
-          手機可能封鎖 HTTP。建議使用受信任的 HTTPS 憑證，並允許本站跨域讀取。
-        </p>
-      )}
       <div className="flex gap-2 flex-wrap">
         <button
           className="outline"

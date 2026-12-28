@@ -128,18 +128,18 @@ Pages 在建置時執行 scripts/session.mjs，從獨立網路擷取大盤、台
 
 從平常記帳的站台開啟「設定 → 內網行情 · VPN / Docker」。按「測試連線」可單次測試，勾選啟用後按「儲存行情設定」才會自動查詢。JSON 備份包含已儲存的網址與開關，請勿在網址中輸入密碼、金鑰或權杖。關閉開關後清空網址再存，可移除記錄。
 
-預設允許的內網端點為 http://192.168.1.111:8900/api/quotes 及相同位址的 HTTPS 版本。其他內網主機需同步調整 index.html 的 connect-src 與 src/feed.ts 的 allowedFeed，再重新建置。裝置須允許區域網路連線。VPN 提供路由，HTTPS 網站仍可能封鎖 HTTP，行情服務也需允許本站的 CORS。若 Docker 已有反向代理，僅對 GET /api/quotes 允許 https://rayjfh.github.io 和 https://stockpnl.rayjfh917.workers.dev，按請求來源回傳單一 Access-Control-Allow-Origin，並加 Vary: Origin。台指期讀 TXF，時間為 Unix 秒，VIX 繼續使用期交所。無效、過期或連線失敗時保留原行情途徑。
+行情網址可自由填入 HTTP 或 HTTPS 位置，不用修改站台允許清單。直接在 Safari 開啟網址不代表網站可以跨域讀取資料。裝置須允許區域網路連線。VPN 提供路由，HTTPS 網站仍可能封鎖 HTTP，行情服務也需允許本站的 CORS。若 Docker 已有反向代理，僅對 GET /api/quotes 允許 https://rayjfh.github.io 和 https://stockpnl.rayjfh917.workers.dev，按請求來源回傳單一 Access-Control-Allow-Origin，並加 Vary: Origin。台指期讀 TXF，時間為 Unix 秒，VIX 繼續使用期交所。無效、過期或連線失敗時保留原行情途徑。
 
 #### 選用 Docker HTTPS 轉接
 
-以下為範例設定，假設現有行情服務在 Compose 內稱為 quotes 且容器埠是 8900。由轉接容器接手原主機的 8900 映射，原服務只在同一 Docker 網路供轉接容器讀取。此做法會把原本的 HTTP 入口改成 HTTPS，請先確認其他用戶端相容。只允許內網或 VPN 裝置連線，不要把此埠對外開放。把含該 IP 的 SAN 且手機信任的憑證及私鑰放在主機 /etc/stockpnl-tls 目錄，檔名為 cert.pem 和 key.pem。切勿提交憑證或私鑰。將下列片段併入現有 Compose 設定，並使用同一網路。啟動後在 App 將網址改為 https://192.168.1.111:8900/api/quotes 再測試。
+以下為範例設定，假設現有行情服務在 Compose 內稱為 quotes 且容器埠是 8900。保留原本 HTTP 服務並另開 8943 作為 HTTPS 入口。只允許內網或 VPN 裝置連線，不要把此埠對外開放。把含該 IP 的 SAN 且手機信任的憑證及私鑰放在主機 /etc/stockpnl-tls 目錄，檔名為 cert.pem 和 key.pem。切勿提交憑證或私鑰。將下列片段併入現有 Compose 設定，並使用同一網路。啟動後在 App 將網址改為 https://192.168.1.111:8943/api/quotes 再測試。
 
 ```yaml
 services:
   quote-tls:
     image: node:24-alpine
     command: ["node", "/app/quote-tls.mjs"]
-    ports: ["192.168.1.111:8900:8443"]
+    ports: ["192.168.1.111:8943:8443"]
     volumes:
       - ./scripts/quote-tls.mjs:/app/quote-tls.mjs:ro
       - /etc/stockpnl-tls:/tls:ro

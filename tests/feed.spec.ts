@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 test.use({ serviceWorkers: "block", viewport: { width: 375, height: 812 } });
 test("VPN 行情測試、儲存、JSON 還原、台指期優先與停用", async ({ page }) => {
-  const url = "https://192.168.1.111:8900/api/quotes";
+  const url = "https://vpn.example.org:9876/market";
   let calls = 0;
-  await page.route(url, (route) => {
+  await page.context().route(url, (route) => {
     calls++;
     expect(route.request().method()).toBe("GET");
     expect(route.request().postData()).toBeNull();
