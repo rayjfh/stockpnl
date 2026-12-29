@@ -66,3 +66,42 @@ export function supplement(result, data) {
   }
   return result;
 }
+
+export function localVix(row, now = Date.now()) {
+  if (
+    !Number.isSafeInteger(row?.time) ||
+    !Number.isFinite(row.price) ||
+    row.price <= 0
+  )
+    return;
+  const at = row.time * 1000;
+  if (at > now + 10000 || now - at > 300000) return;
+  const taipei = new Date(at + 28800000).toISOString();
+  const start = Math.floor((row.time + 28800) / 86400) * 86400 - 28800;
+  const samples = new Map();
+  if (Array.isArray(row.points)) {
+    for (const point of row.points.slice(-2000)) {
+      if (!Array.isArray(point)) continue;
+      const [t, price] = point;
+      if (
+        Number.isSafeInteger(t) &&
+        t >= start &&
+        t < row.time &&
+        Number.isFinite(price) &&
+        price > 0
+      )
+        samples.set(t, price);
+    }
+  }
+  const history = [...samples.keys()]
+    .sort((a, b) => a - b)
+    .map((t) => samples.get(t));
+  history.push(row.price);
+  return {
+    price: row.price,
+    at,
+    date: taipei.slice(0, 10),
+    time: taipei.slice(11, 19),
+    history,
+  };
+}

@@ -617,3 +617,26 @@ it("加權與費半只補缺漏，股票用台北時間且排除過期和無效�
   expect(result.SOX.source).toBe("primary");
   expect((await localStocks("local", load)).map((q) => q.s)).toEqual(["1234"]);
 });
+
+import { localVix } from "../scripts/feed.js";
+it("台指 VIX 僅保留台北當日有效走勢，過期或異常回退", () => {
+  const time = 86400 - 28800 + 60;
+  const row = {
+    time,
+    price: 21,
+    points: [
+      [time - 5, 20],
+      [time - 61, 10],
+      [time - 10, 19],
+      [time + 1, 22],
+      null,
+    ],
+  };
+  expect(localVix(row, time * 1000)).toMatchObject({
+    history: [19, 20, 21],
+    time: "00:01:00",
+  });
+  for (const age of [301, -11])
+    expect(localVix(row, (time + age) * 1000)).toBeUndefined();
+  expect(localVix({ ...row, price: 0 }, time * 1000)).toBeUndefined();
+});

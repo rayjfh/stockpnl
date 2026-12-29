@@ -1,5 +1,5 @@
 import { fetchFeed } from "./feed";
-import { localFuture, supplement } from "../scripts/feed";
+import { localFuture, localVix, supplement } from "../scripts/feed";
 import { MarketOverview, marketOverview } from "./MarketOverview";
 import { endpoint, request } from "./market";
 import { db, indexSnapshot, type IndexSnapshot } from "./db";
@@ -65,6 +65,10 @@ export function Indices({
     import.meta.env.VITE_LOCAL_INDICES === "1" ? "/local-indices" : endpoint;
   const feed = useLiveQuery(() => db.feeds.get("quotes"));
   const feedUrl = feed?.enabled ? feed.url : "";
+  const [vix, setVix] = useState<{
+    url: string;
+    quote: ReturnType<typeof localVix>;
+  }>();
   const [notice, setNotice] = useState("");
   const [overview, setOverview] = useState(() => marketOverview.parse({}));
   const [overviewLoading, setOverviewLoading] = useState(true);
@@ -95,6 +99,12 @@ export function Indices({
           if (parsed.success && parsed.data.at <= Date.now() + 60000)
             fresh[id] = parsed.data;
         }
+        setVix({
+          url: feedUrl,
+          quote:
+            localVix(custom?.VIXTWN) ??
+            (url === "/local-indices" ? localVix(result?.VIXTWN) : undefined),
+        });
         const tx = localFuture(custom?.TXF);
         if (custom) supplement(fresh, custom);
         if (tx) fresh.TX = tx;
@@ -247,6 +257,14 @@ export function Indices({
     <section>
       {online && feedUrl && notice && <small role="status">{notice}</small>}
       <MarketOverview
+        feedVix={
+          online &&
+          vix?.url === feedUrl &&
+          vix.quote &&
+          now - vix.quote.at <= 300000
+            ? vix.quote
+            : undefined
+        }
         refreshControl={
           online && (
             <button

@@ -1,4 +1,4 @@
-import { localFuture, stockRows, supplement } from "./feed.js";
+import { localFuture, localVix, stockRows, supplement } from "./feed.js";
 export { localFuture };
 import { indices, json } from "./worker.js";
 
@@ -26,5 +26,6 @@ export async function localIndices(url, load = fetch, official = indices) {
     (path, opts) => json(path, { ...opts, timeout: 1800 }),
     localFuture(data.TXF),
   );
+  if (localVix(data.VIXTWN)) result.VIXTWN = data.VIXTWN;
   return supplement(result, data);
 }

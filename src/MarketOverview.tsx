@@ -1,3 +1,4 @@
+import type { localVix } from "../scripts/feed";
 import { closingReports, greedIndex, markets, type Scope } from "./breadth";
 import { useBreadth } from "./useBreadth";
 import { Margin } from "./Margin";
@@ -81,7 +82,13 @@ function Tile({
   );
 }
 
-function History({ values }: { values: number[] }) {
+function History({
+  values,
+  intraday,
+}: {
+  values: number[];
+  intraday?: boolean;
+}) {
   if (values.length < 2) return null;
   const min = Math.min(...values);
   const span = Math.max(...values) - min;
@@ -97,7 +104,11 @@ function History({ values }: { values: number[] }) {
       viewBox="0 0 120 32"
       preserveAspectRatio="none"
       role="img"
-      aria-label={`近 ${values.length} 日收盤，${values.join("、")}`}
+      aria-label={
+        intraday
+          ? "台指 VIX 盤中走勢"
+          : `近 ${values.length} 日收盤，${values.join("、")}`
+      }
     >
       <polyline
         points={points.join(" ")}
@@ -137,6 +148,7 @@ function Indicator({ value, label }: { value: number; label: string }) {
 
 export function MarketOverview({
   data,
+  feedVix,
   online,
   retry,
   taiex,
@@ -146,6 +158,7 @@ export function MarketOverview({
   openSettings,
   refreshControl,
 }: {
+  feedVix?: ReturnType<typeof localVix>;
   refreshControl: ReactNode;
   seconds: number;
   openSettings: () => void;
@@ -167,10 +180,13 @@ export function MarketOverview({
       /* Memory copy remains available. */
     }
   }, [fresh, saved?.date]);
-  const vix =
+  const closingVix =
     saved && saved.date > (fresh?.date ?? "")
       ? { ...saved, backup: true }
       : fresh;
+  const intraday =
+    feedVix && feedVix.date >= (closingVix?.date ?? "") ? feedVix : undefined;
+  const vix = intraday ?? closingVix;
   const { funds, otc, taiexHistory } = data ?? {};
   const { boards, direct, messages } = useBreadth(data, online, seconds, retry);
   const [selection, select] = useState<Scope>();
@@ -358,20 +374,24 @@ export function MarketOverview({
                 <strong>{vix.price.toFixed(2)}</strong>
               </div>
               <Indicator label="台指 VIX" value={vix.price} />
-              <History values={vix.history} />
+              <History values={vix.history} intraday={!!intraday} />
             </>
           ) : (
             missing
           )}
-          <a
-            aria-label="期交所台指 VIX 收盤資料"
-            className="vix-link"
-            href="https://www.taifex.com.tw/cht/7/vixDaily3MNew"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {vix?.backup ? "備援收盤" : "期交所"} ↗
-          </a>
+          {intraday ? (
+            <small className="vix-link">內網 · {intraday.time}</small>
+          ) : (
+            <a
+              aria-label="期交所台指 VIX 收盤資料"
+              className="vix-link"
+              href="https://www.taifex.com.tw/cht/7/vixDaily3MNew"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {closingVix?.backup ? "備援收盤" : "期交所"} ↗
+            </a>
+          )}
         </Tile>
       </div>
       <Tile title="上市三大法人" date={funds?.date}>

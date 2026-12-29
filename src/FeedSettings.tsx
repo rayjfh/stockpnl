@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
 import { fetchFeed, validateFeed } from "./feed";
-import { localFuture, stockRows, supplement } from "../scripts/feed";
+import { localFuture, localVix, stockRows, supplement } from "../scripts/feed";
 
 export function FeedSettings() {
   const saved = useLiveQuery(
@@ -31,9 +31,14 @@ export function FeedSettings() {
       }
       const data = await fetchFeed(config.url);
       const tx = localFuture(data.TXF);
+      const vix = localVix(data.VIXTWN);
+      const quotes = [
+        tx && "台指期 " + tx.price.toLocaleString("zh-TW"),
+        vix && "台指 VIX " + vix.price.toFixed(2),
+      ].filter(Boolean);
       show(
-        tx
-          ? "連線成功 · 台指期 " + tx.price.toLocaleString("zh-TW")
+        quotes.length
+          ? "連線成功 · " + quotes.join(" · ")
           : data.TXF
             ? "已連線，台指期報價過期或欄位不完整"
             : stockRows(data).length || Object.keys(supplement({}, data)).length
@@ -83,7 +88,7 @@ export function FeedSettings() {
           }}
         />
       </label>
-      <p>台指期優先，個股、加權及費半備援。備份會保留網址與開關。</p>
+      <p>台指期、台指 VIX 優先，個股、加權及費半備援。備份會保留網址與開關。</p>
       <div className="flex gap-2 flex-wrap">
         <button
           className="outline"

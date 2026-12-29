@@ -10,6 +10,8 @@ test("VPN 行情測試、儲存、JSON 還原、台指期優先與停用", async
     return route.fulfill({
       headers: { "Access-Control-Allow-Origin": "*" },
       json: {
+        VIXTWN: { price: 33.21, time: Math.floor(Date.now() / 1000) },
+        "^VIX": { price: 12, time: Math.floor(Date.now() / 1000) },
         TXF: {
           price: 20200,
           prev: 20000,
@@ -56,6 +58,10 @@ test("VPN 行情測試、儲存、JSON 還原、台指期優先與停用", async
   await page.getByText("市場指數", { exact: true }).click();
   await expect(page.locator(".overview-quotes")).toContainText("20,200");
   await expect(page.locator(".index-grid")).toContainText("內網 TXF");
+  await expect(page.getByRole("meter", { name: "台指 VIX" })).toHaveAttribute(
+    "aria-valuenow",
+    "33.21",
+  );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     375,
   );

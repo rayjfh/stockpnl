@@ -9,3 +9,9 @@ export function supplement(
   result: Record<string, IndexSnapshot>,
   data: Record<string, unknown>,
 ): Record<string, IndexSnapshot>;
+export function localVix(
+  row: unknown,
+  now?: number,
+):
+  | { price: number; at: number; date: string; time: string; history: number[] }
+  | undefined;
