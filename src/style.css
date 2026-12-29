@@ -1654,3 +1654,20 @@ dialog {
     animation-delay: 90ms;
   }
 }
+
+/* Reserve the loaded rows even when quotes, charts and reports arrive separately.
+   Minimums let long provider messages and enlarged text grow naturally. */
+.overview-quotes { min-height: 15.25rem; }
+.overview-pair { min-height: 17rem; }
+.overview-pair .overview-tile-heading small { min-height: 1.5em; }
+.breadth-card { min-height: calc(236px + clamp(29.4px, 7vw, 39.2px)); }
+.breadth-card .overview-muted { min-height: calc(58px + clamp(29.4px, 7vw, 39.2px)); }
+.funds-card { min-height: 15rem; }
+.margin-report { min-height: 21rem; }
+.index-grid > .card { min-height: 24.5rem; }
+@media (max-width: 540px) {
+  .overview-quotes { min-height: clamp(12.5rem, 9rem + 14vw, 14.5rem); }
+  .overview-pair { min-height: 16rem; }
+  .funds-card { min-height: 14rem; }
+  .margin-report { min-height: 20.5rem; }
+}

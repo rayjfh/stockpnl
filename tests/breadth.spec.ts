@@ -207,3 +207,41 @@ test("選擇手動更新會停止自動輪詢，使用者仍可更新", async ({
   await expect(page.getByText("07/15 10:02:00")).toBeVisible();
   expect(calls).toBe(4);
 });
+
+test("盤後報表延遲抵達時，下方卡片保留原位", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/market-overview.json*", async (route) => {
+    await pending;
+    await route.fulfill({
+      json: {
+        ...daily,
+        vix: { date: daily.breadth.date, price: 20, history: [18, 20] },
+        taiexHistory: [
+          { date: "2025-07-11", price: 20000 },
+          { date: daily.breadth.date, price: 20020 },
+        ],
+      },
+    });
+  });
+  await page.goto("./");
+  await page.getByText("市場指數", { exact: true }).click();
+  const positions = () =>
+    page
+      .locator(".breadth-card, .overview-pair, .funds-card")
+      .evaluateAll((cards) =>
+        cards.map((card) => card.getBoundingClientRect().top),
+      );
+  await expect(page.locator(".funds-card")).toBeVisible();
+  const before = await positions();
+  release();
+  await expect(page.locator(".breadth-values")).toBeVisible();
+  await expect(page.getByRole("meter", { name: "台指 VIX" })).toHaveAttribute(
+    "aria-valuenow",
+    "20",
+  );
+  expect(await positions()).toEqual(before);
+});

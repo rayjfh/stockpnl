@@ -65,18 +65,20 @@ const billions = (n: number) => signed.format(n / 100_000_000) + " 億元";
 
 function Tile({
   title,
+  className = "",
   date,
   children,
 }: {
   title: string;
+  className?: string;
   date?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="card panel overview-tile">
+    <section className={`card panel overview-tile ${className}`}>
       <div className="overview-tile-heading">
         <h3>{title}</h3>
-        {date && <small>{date}</small>}
+        <small>{date}</small>
       </div>
       {children}
     </section>
@@ -271,6 +273,7 @@ export function MarketOverview({
         ))}
       </div>
       <Tile
+        className="breadth-card"
         title="漲跌家數"
         date={
           breadth &&
@@ -404,7 +407,7 @@ export function MarketOverview({
           )}
         </Tile>
       </div>
-      <Tile title="上市三大法人" date={funds?.date}>
+      <Tile className="funds-card" title="上市三大法人" date={funds?.date}>
         {funds ? (
           <>
             <p>
