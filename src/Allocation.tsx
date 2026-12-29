@@ -1,3 +1,4 @@
+import { RollingNumber } from "./RollingNumber";
 import { useEffect, useRef, useState } from "react";
 import type { Row } from "./model";
 import { sum } from "./model";
@@ -60,7 +61,9 @@ export function Allocation({
     <section className="card allocation">
       <div className="valuation">
         <span>持股總市值 · {unit}</span>
-        <strong>{total}</strong>
+        <strong>
+          <RollingNumber>{total}</RollingNumber>
+        </strong>
         <span>
           今日損益{" "}
           <b
@@ -72,7 +75,7 @@ export function Allocation({
                   : ""
             }
           >
-            {profit}
+            <RollingNumber>{profit}</RollingNumber>
           </b>
         </span>
       </div>
@@ -93,7 +96,7 @@ export function Allocation({
               }}
             />
             <div aria-live="polite">
-              <b>
+              <b key={active}>
                 {current
                   ? (weights[active] * 100).toFixed(1) + "%"
                   : list.length + " 檔"}

@@ -1,3 +1,4 @@
+import { RollingNumber } from "./RollingNumber";
 import type { localVix } from "../scripts/feed";
 import { closingReports, greedIndex, markets, type Scope } from "./breadth";
 import { useBreadth } from "./useBreadth";
@@ -243,7 +244,11 @@ export function MarketOverview({
             {quote ? (
               <>
                 <strong className={color(quote.change)}>
-                  {(label === "加權指數" ? whole : number).format(quote.price)}
+                  <RollingNumber>
+                    {(label === "加權指數" ? whole : number).format(
+                      quote.price,
+                    )}
+                  </RollingNumber>
                 </strong>
                 <p className={"quote-move " + color(quote.change)}>
                   <span>
@@ -293,6 +298,7 @@ export function MarketOverview({
         {breadth && total ? (
           <>
             <dl
+              key={scope}
               className="overview-values breadth-values"
               aria-label={marketName + "漲跌家數"}
             >
@@ -300,7 +306,7 @@ export function MarketOverview({
                 <div key={label}>
                   <dt>{label}</dt>
                   <dd className={tone}>
-                    {number.format(value)}
+                    <RollingNumber>{number.format(value)}</RollingNumber>
                     <small>{((100 * value) / total).toFixed(1)}%</small>
                   </dd>
                 </div>
@@ -351,7 +357,9 @@ export function MarketOverview({
           {sentiment !== null ? (
             <>
               <div className="indicator-value">
-                <strong>{sentiment}</strong>
+                <strong key={scope}>
+                  <RollingNumber>{String(sentiment)}</RollingNumber>
+                </strong>
                 <small>/100</small>
                 <b
                   className={
@@ -371,7 +379,9 @@ export function MarketOverview({
           {vix ? (
             <>
               <div className="indicator-value">
-                <strong>{vix.price.toFixed(2)}</strong>
+                <strong>
+                  <RollingNumber>{vix.price.toFixed(2)}</RollingNumber>
+                </strong>
               </div>
               <Indicator label="台指 VIX" value={vix.price} />
               <History values={vix.history} intraday={!!intraday} />

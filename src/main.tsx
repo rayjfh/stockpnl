@@ -1,3 +1,4 @@
+import { RollingNumber } from "./RollingNumber";
 import { useInstall } from "./useInstall";
 import { Indices } from "./Indices";
 import { Allocation } from "./Allocation";
@@ -652,7 +653,9 @@ function App() {
                 </div>
                 <small>新台幣 TWD</small>
               </div>
-              <strong>{mask(fmt(value))}</strong>
+              <strong>
+                <RollingNumber>{mask(fmt(value))}</RollingNumber>
+              </strong>
               {[
                 ["今日損益", today, todayRate],
                 ["累計損益", total, totalRate],
@@ -660,7 +663,9 @@ function App() {
                 <div className="metric" key={String(label)}>
                   <span>{String(label)}</span>
                   <b className={color(v as Decimal)}>
-                    {mask(fmt(v as Decimal, true))}
+                    <RollingNumber>
+                      {mask(fmt(v as Decimal, true))}
+                    </RollingNumber>
                   </b>
                   <em className={color(r as Decimal)}>
                     {r && <Triangle size={9} fill="currentColor" />}
@@ -862,8 +867,10 @@ function App() {
           <section className="card panel">
             <h2>每日損益</h2>
             <p>
-              已實現 {fmt(sum(rows, "real"), true)}　未實現{" "}
-              {fmt(sum(rows, "unreal"), true)}
+              已實現{" "}
+              <RollingNumber>{fmt(sum(rows, "real"), true)}</RollingNumber>
+              　未實現{" "}
+              <RollingNumber>{fmt(sum(rows, "unreal"), true)}</RollingNumber>
             </p>
             {daily.map((x) => (
               <article key={x.id}>

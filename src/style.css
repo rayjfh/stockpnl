@@ -1605,3 +1605,52 @@ dialog {
 }
 .feed-settings button { min-height: 44px; }
 .feed-settings [role="status"]:empty { display: none; }
+
+/* The sweep repaints only the small canvas mask. The centre stays readable. */
+@property --allocation-sweep {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 360deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes allocation-sweep {
+    from { --allocation-sweep: 0deg; }
+    to { --allocation-sweep: 360deg; }
+  }
+  .allocation-ring canvas {
+    mask-image: conic-gradient(black var(--allocation-sweep, 360deg), transparent 0deg);
+    animation: allocation-sweep 290ms linear;
+  }
+
+  @keyframes number-roll {
+    from {
+      opacity: 0;
+      transform: translateY(0.55em) rotateX(-55deg);
+    }
+  }
+  .number-roll {
+    display: inline-block;
+    max-width: 100%;
+  }
+  .number-roll,
+  .allocation-ring b,
+  .weights b,
+  .metric em,
+  .overview-quotes .quote-move,
+  .breadth-values small {
+    animation: number-roll 200ms cubic-bezier(.22,1,.36,1) backwards;
+  }
+  .number-roll + .number-roll,
+  .valuation b .number-roll,
+  .metric :is(.number-roll, em),
+  .overview-quotes > :nth-child(2) :is(.number-roll, .quote-move),
+  .breadth-values > :nth-child(2) :is(.number-roll, small) {
+    animation-delay: 50ms;
+  }
+  .metric + .metric :is(.number-roll, em),
+  .overview-quotes > :nth-child(3) :is(.number-roll, .quote-move),
+  .breadth-values > :nth-child(3) :is(.number-roll, small),
+  .weights b {
+    animation-delay: 90ms;
+  }
+}
