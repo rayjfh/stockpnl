@@ -52,7 +52,7 @@ import {
   connect,
   endpoint,
   discover,
-  withLocalBackup,
+  preferredQuotes,
 } from "./market";
 import { Chart, Spark, fakePoints } from "./Chart";
 import { Editor, type Form } from "./Editor";
@@ -159,6 +159,10 @@ function App() {
     total = sum(rows, "total"),
     prev = sum(rows, "prev"),
     invest = sum(rows, "invest");
+  const feedUrl = useLiveQuery(async () => {
+    const f = await db.feeds.get("quotes");
+    return f?.enabled ? f.url : "";
+  });
   const symbols = [...new Set(actual.map((x) => x.s))].sort().join(",");
   const date = day(),
     allDays = (data?.days || [])
@@ -248,9 +252,8 @@ function App() {
       }
 
       const codes = symbols.split(",");
-      const list = await withLocalBackup(
-        codes,
-        direct ? directQuotes(codes) : market.fetch(codes),
+      const list = await preferredQuotes(codes, (missing) =>
+        direct ? directQuotes(missing) : market.fetch(missing),
       );
       if (endpoint && list.some((q) => q.delay.includes("盤後")))
         msg("盤中報價不足，部分股票僅有盤後資料");
@@ -261,7 +264,8 @@ function App() {
           if (
             !old ||
             old.at < q.at ||
-            (old.at === q.at && q.source === "富果 Fugle")
+            (old.at === q.at &&
+              (q.source === "富果 Fugle" || q.source === "內網行情"))
           )
             await db.priceCache.put(q);
         }
@@ -293,7 +297,7 @@ function App() {
   }, []);
   useEffect(() => {
     batch.current = 0;
-    if (!online || !symbols) {
+    if (feedUrl === undefined || !online || !symbols) {
       msg("");
       return;
     }
@@ -302,13 +306,18 @@ function App() {
       const timer = setInterval(() => {
         if (!document.hidden) {
           clock(Date.now());
-          if (direct || endpoint || Date.now() - batch.current >= 600000)
+          if (
+            feedUrl ||
+            direct ||
+            endpoint ||
+            Date.now() - batch.current >= 600000
+          )
             refresh();
         }
       }, +seconds * 1000);
       return () => clearInterval(timer);
     }
-  }, [symbols, online, seconds, p.id, endpoint, direct]);
+  }, [symbols, online, seconds, p.id, endpoint, direct, feedUrl]);
   useEffect(() => {
     if (
       demo ||
@@ -598,7 +607,7 @@ function App() {
                     .join(" / ")}
                 </span>
               )}
-              {!demo && !endpoint && !direct && (
+              {!demo && !endpoint && !direct && !feedUrl && (
                 <span>未連接盤中行情 · 設定可連接富果</span>
               )}
               {!demo && rows.some((r) => r.q?.source === "富果 Fugle") && (
@@ -858,6 +867,7 @@ function App() {
         )}
         {page === 2 && (
           <Indices
+            feedUrl={feedUrl}
             seconds={Number(seconds)}
             online={online}
             openSettings={() => show("settings")}

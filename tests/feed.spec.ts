@@ -5,6 +5,7 @@ test("VPN 行情測試、儲存、JSON 還原、台指期優先與停用", async
   let calls = 0;
   await page.context().route(url, (route) => {
     calls++;
+    const time = Math.floor(Date.now() / 1000);
     expect(route.request().method()).toBe("GET");
     expect(route.request().postData()).toBeNull();
     return route.fulfill({
@@ -12,10 +13,15 @@ test("VPN 行情測試、儲存、JSON 還原、台指期優先與停用", async
       json: {
         VIXTWN: { price: 33.21, time: Math.floor(Date.now() / 1000) },
         "^VIX": { price: 12, time: Math.floor(Date.now() / 1000) },
+        t00: { time, price: 23456, prev: 23000 },
         TXF: {
+          points: [
+            [time - 60, 20100],
+            [time - 45, 20300],
+          ],
           price: 20200,
           prev: 20000,
-          time: Math.floor(Date.now() / 1000),
+          time,
           contract: "TEST",
         },
       },
@@ -57,6 +63,10 @@ test("VPN 行情測試、儲存、JSON 還原、台指期優先與停用", async
   await page.getByLabel("關閉").click();
   await page.getByText("市場指數", { exact: true }).click();
   await expect(page.locator(".overview-quotes")).toContainText("20,200");
+  await expect(page.locator(".overview-quotes")).toContainText("23,456");
+  await expect(
+    page.getByRole("img", { name: "台指期盤中走勢" }).locator("polyline"),
+  ).toHaveAttribute("points", "2,29 31,3 118,16");
   await expect(page.locator(".index-grid")).toContainText("內網 TXF");
   await expect(page.getByRole("meter", { name: "台指 VIX" })).toHaveAttribute(
     "aria-valuenow",

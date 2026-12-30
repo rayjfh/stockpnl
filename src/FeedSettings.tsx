@@ -88,7 +88,10 @@ export function FeedSettings() {
           }}
         />
       </label>
-      <p>台指期、台指 VIX 優先，個股、加權及費半備援。備份會保留網址與開關。</p>
+      <p>
+        台指期、台指
+        VIX、個股、加權及費半優先使用內網，缺值時自動備援。備份會保留網址與開關。
+      </p>
       <div className="flex gap-2 flex-wrap">
         <button
           className="outline"

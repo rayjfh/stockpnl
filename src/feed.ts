@@ -9,7 +9,15 @@ export function validateFeed(url: string, enabled: boolean) {
     throw Error("請填完整的 HTTP 或 HTTPS 網址，不含帳密、查詢參數或金鑰。");
   return parsed.data;
 }
-export async function fetchFeed(url: string): Promise<Record<string, unknown>> {
+const pending = new Map<string, Promise<Record<string, unknown>>>();
+export function fetchFeed(url: string) {
+  const running = pending.get(url);
+  if (running) return running;
+  const task = readFeed(url).finally(() => pending.delete(url));
+  pending.set(url, task);
+  return task;
+}
+async function readFeed(url: string): Promise<Record<string, unknown>> {
   const valid = validateFeed(url, true);
   const insecure =
     location.protocol === "https:" && new URL(valid.url).protocol === "http:";

@@ -88,7 +88,9 @@ function Tile({
 function History({
   values,
   intraday,
+  times,
 }: {
+  times?: number[];
   values: number[];
   intraday?: boolean;
 }) {
@@ -96,7 +98,10 @@ function History({
   const min = Math.min(...values);
   const span = Math.max(...values) - min;
   const points = values.map((value, index) => {
-    const x = 2 + (index * 116) / (values.length - 1);
+    const fraction = times
+      ? (times[index] - times[0]) / (times[times.length - 1] - times[0])
+      : index / (values.length - 1);
+    const x = 2 + fraction * 116;
     const y = span ? 29 - (26 * (value - min)) / span : 16;
     return x + "," + y;
   });
@@ -108,9 +113,11 @@ function History({
       preserveAspectRatio="none"
       role="img"
       aria-label={
-        intraday
-          ? "台指 VIX 盤中走勢"
-          : `近 ${values.length} 日收盤，${values.join("、")}`
+        times
+          ? "台指期盤中走勢"
+          : intraday
+            ? "台指 VIX 盤中走勢"
+            : `近 ${values.length} 日收盤，${values.join("、")}`
       }
     >
       <polyline
@@ -156,6 +163,7 @@ export function MarketOverview({
   retry,
   taiex,
   futures,
+  futurePoints,
   loading,
   seconds,
   openSettings,
@@ -170,6 +178,7 @@ export function MarketOverview({
   retry: number;
   taiex?: Quote;
   futures?: Quote;
+  futurePoints?: [number, number][];
   loading: boolean;
 }) {
   const [saved, setSaved] = useState(cachedVix);
@@ -231,7 +240,12 @@ export function MarketOverview({
       quote: taiex,
       history: taiexHistory?.map(({ price }) => price) ?? [],
     },
-    { label: "台指期近月", quote: futures, history: [] },
+    {
+      label: "台指期近月",
+      quote: futures,
+      history: futurePoints?.map(([, price]) => price) ?? [],
+      times: futurePoints?.map(([t]) => t),
+    },
     { label: "櫃買指數", quote: otc, history: [] },
   ];
   return (
@@ -241,7 +255,7 @@ export function MarketOverview({
         {refreshControl}
       </div>
       <div className="overview-quotes">
-        {indices.map(({ label, quote, history }) => (
+        {indices.map(({ label, quote, history, times }) => (
           <Tile key={label} title={label} date={quote?.date}>
             {quote ? (
               <>
@@ -264,7 +278,7 @@ export function MarketOverview({
                     <span>{rate.format(quote.percent)}%</span>
                   )}
                 </p>
-                <History values={history} />
+                <History values={history} times={times} />
               </>
             ) : (
               missing

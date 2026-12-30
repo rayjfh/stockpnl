@@ -26,6 +26,7 @@ export async function localIndices(url, load = fetch, official = indices) {
     (path, opts) => json(path, { ...opts, timeout: 1800 }),
     localFuture(data.TXF),
   );
+  if (localFuture(data.TXF)) result.TXF = data.TXF;
   if (localVix(data.VIXTWN)) result.VIXTWN = data.VIXTWN;
   return supplement(result, data);
 }

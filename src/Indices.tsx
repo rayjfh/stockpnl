@@ -1,5 +1,10 @@
 import { fetchFeed } from "./feed";
-import { localFuture, localVix, supplement } from "../scripts/feed";
+import {
+  futureSeries,
+  localFuture,
+  localVix,
+  supplement,
+} from "../scripts/feed";
 import { MarketOverview, marketOverview } from "./MarketOverview";
 import { endpoint, request } from "./market";
 import { db, indexSnapshot, type IndexSnapshot } from "./db";
@@ -53,22 +58,23 @@ function read() {
   return Object.entries(defaults).map(([id, label]) => ({ id, label }));
 }
 export function Indices({
+  feedUrl,
   seconds,
   online,
   openSettings,
 }: {
+  feedUrl?: string;
   seconds: number;
   online: boolean;
   openSettings: () => void;
 }) {
   const url =
     import.meta.env.VITE_LOCAL_INDICES === "1" ? "/local-indices" : endpoint;
-  const feed = useLiveQuery(() => db.feeds.get("quotes"));
-  const feedUrl = feed?.enabled ? feed.url : "";
   const [vix, setVix] = useState<{
     url: string;
     quote: ReturnType<typeof localVix>;
   }>();
+  const [series, setSeries] = useState<ReturnType<typeof futureSeries>>();
   const [notice, setNotice] = useState("");
   const [overview, setOverview] = useState(() => marketOverview.parse({}));
   const [overviewLoading, setOverviewLoading] = useState(true);
@@ -82,16 +88,46 @@ export function Indices({
   useEffect(() => {
     let active = true,
       running = false;
+    function mergeLive(values: Record<string, IndexSnapshot>) {
+      setLive((previous) => {
+        const next = { ...previous };
+        for (const [key, value] of Object.entries(values))
+          if (!next[key] || value.at >= next[key].at) next[key] = value;
+        return next;
+      });
+    }
     async function update() {
       tick(Date.now());
-      if ((!url && !feedUrl) || !online || document.hidden || running) return;
+      if (
+        feedUrl === undefined ||
+        (!url && !feedUrl) ||
+        !online ||
+        document.hidden ||
+        running
+      )
+        return;
       running = true;
       spin(true);
       try {
-        const [result, custom] = await Promise.all([
-          url ? request(url, { indices: true }).catch(() => null) : null,
-          feedUrl ? fetchFeed(feedUrl).catch(() => null) : null,
-        ]);
+        const custom = feedUrl
+          ? await fetchFeed(feedUrl).catch(() => null)
+          : null;
+        if (!active) return;
+        const local: Record<string, IndexSnapshot> = {};
+        const tx = localFuture(custom?.TXF);
+        if (custom) supplement(local, custom);
+        if (tx) local.TX = tx;
+        const feedVix = localVix(custom?.VIXTWN);
+        if (custom) {
+          setSeries(futureSeries(custom.TXF));
+          setVix({ url: feedUrl, quote: feedVix });
+          mergeLive(local);
+          tick(Date.now());
+        }
+        const result =
+          url && !ids.every((id) => local[id])
+            ? await request(url, { indices: true }).catch(() => null)
+            : null;
         if (!active) return;
         const fresh: Record<string, IndexSnapshot> = {};
         for (const id of ids) {
@@ -102,12 +138,14 @@ export function Indices({
         setVix({
           url: feedUrl,
           quote:
-            localVix(custom?.VIXTWN) ??
+            feedVix ??
             (url === "/local-indices" ? localVix(result?.VIXTWN) : undefined),
         });
-        const tx = localFuture(custom?.TXF);
-        if (custom) supplement(fresh, custom);
-        if (tx) fresh.TX = tx;
+        if (!tx)
+          setSeries(
+            url === "/local-indices" ? futureSeries(result?.TXF) : undefined,
+          );
+        Object.assign(fresh, local);
         setNotice(
           !feedUrl || tx
             ? ""
@@ -133,12 +171,7 @@ export function Indices({
             }
           })
           .catch(() => {});
-        setLive((previous) => {
-          const next = { ...previous };
-          for (const [key, value] of Object.entries(fresh))
-            if (!next[key] || value.at >= next[key].at) next[key] = value;
-          return next;
-        });
+        mergeLive(fresh);
       } finally {
         running = false;
         if (active) spin(false);
@@ -253,13 +286,15 @@ export function Indices({
         }
       : daily;
   }
+  const futures = overviewQuote("TX");
   return (
     <section>
       {online && feedUrl && notice && <small role="status">{notice}</small>}
       <MarketOverview
         feedVix={
           online &&
-          vix?.url === feedUrl &&
+          vix &&
+          vix.url === feedUrl &&
           vix.quote &&
           now - vix.quote.at <= 300000
             ? vix.quote
@@ -282,7 +317,17 @@ export function Indices({
         retry={retry}
         data={overview}
         taiex={overviewQuote("TAIEX")}
-        futures={overviewQuote("TX")}
+        futures={futures}
+        futurePoints={
+          series &&
+          futures &&
+          "at" in futures &&
+          futures.at === series.at &&
+          futures.price === series.price &&
+          futures.source === "內網 TXF"
+            ? series.points
+            : undefined
+        }
         loading={overviewLoading || loading}
       />
       <h2 className="index-custom-title">自訂追蹤指數</h2>

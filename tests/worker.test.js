@@ -595,7 +595,7 @@ it("內網優先供應台指期，缺值時恢復官方查詢", async () => {
   expect(JSON.stringify(read.mock.calls)).toContain("taifex.com.tw");
 });
 
-it("加權與費半只補缺漏，股票用台北時間且排除過期和無效代號", async () => {
+it("加權與費半內網優先，股票用台北時間且排除過期和無效代號", async () => {
   const now = Math.floor(Date.now() / 1000);
   const time = new Date(now * 1000 + 28800000)
     .toISOString()
@@ -614,11 +614,11 @@ it("加權與費半只補缺漏，股票用台北時間且排除過期和無效�
     SOX: { source: "primary" },
   }));
   expect(result.TAIEX.at).toBe(now * 1000);
-  expect(result.SOX.source).toBe("primary");
+  expect(result.SOX.source).toBe("內網行情");
   expect((await localStocks("local", load)).map((q) => q.s)).toEqual(["1234"]);
 });
 
-import { localVix } from "../scripts/feed.js";
+import { localVix, futureSeries, stockRows } from "../scripts/feed.js";
 it("台指 VIX 僅保留台北當日有效走勢，過期或異常回退", () => {
   const time = 86400 - 28800 + 60;
   const row = {
@@ -639,4 +639,34 @@ it("台指 VIX 僅保留台北當日有效走勢，過期或異常回退", () =>
   for (const age of [301, -11])
     expect(localVix(row, (time + age) * 1000)).toBeUndefined();
   expect(localVix({ ...row, price: 0 }, time * 1000)).toBeUndefined();
+});
+
+it("台指期跨午夜按實際時間排序、去重、隔離日盤，保留最新成交", () => {
+  const time = Date.parse("2026-12-30T00:01:00+08:00") / 1000;
+  const row = {
+    price: 110,
+    prev: 100,
+    time,
+    marketStatus: "night",
+    points: [
+      [time - 5, 101],
+      [time - 90, 102],
+      [time - 5, 104],
+      [time, 111],
+      [time + 1, 115],
+      [time - 45000, 99],
+      [time - 3, -3],
+      null,
+    ],
+  };
+  expect(futureSeries(row, time * 1000)?.points).toEqual([
+    [time - 90, 102],
+    [time - 5, 104],
+    [time, 110],
+  ]);
+  expect(futureSeries(row, time * 1000 + 300001)).toBeUndefined();
+  const now = Math.floor(Date.now() / 1000);
+  expect(stockRows({ 2330: { time: now, price: 10, prev: 9 } })[0].price).toBe(
+    "10",
+  );
 });

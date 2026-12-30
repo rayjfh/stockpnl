@@ -15,3 +15,7 @@ export function localVix(
 ):
   | { price: number; at: number; date: string; time: string; history: number[] }
   | undefined;
+export function futureSeries(
+  row: unknown,
+  now?: number,
+): { at: number; price: number; points: [number, number][] } | undefined;

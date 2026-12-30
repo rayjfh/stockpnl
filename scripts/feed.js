@@ -23,6 +23,7 @@ export function localFuture(row, now = Date.now()) {
 }
 
 function taipeiTime(value) {
+  if (Number.isSafeInteger(value)) return value;
   const parts =
     typeof value === "string" &&
     /^(\d{4})(\d{2})(\d{2}) (\d\d:\d\d:\d\d)$/.exec(value);
@@ -45,7 +46,12 @@ export function stockRows(data) {
         price: String(row.price),
         prev: String(row.prev),
         at: new Date(q.at).toISOString(),
-        source: "內網備援",
+        ...Object.fromEntries(
+          ["open", "high", "low"]
+            .filter((k) => Number.isFinite(row[k]) && row[k] > 0)
+            .map((k) => [k, String(row[k])]),
+        ),
+        source: "內網行情",
         state: "快照",
         delay: q.delay,
       });
@@ -57,12 +63,11 @@ export function supplement(result, data) {
     ["TAIEX", "t00", "發行量加權股價指數"],
     ["SOX", "^SOX", "費半"],
   ]) {
-    if (result[id]) continue;
     const row = data[key];
     const q = localFuture(
       id === "TAIEX" ? { ...row, time: taipeiTime(row?.time) } : row,
     );
-    if (q) result[id] = { ...q, name, source: "內網備援" };
+    if (q) result[id] = { ...q, name, source: "內網行情" };
   }
   return result;
 }
@@ -78,9 +83,20 @@ export function localVix(row, now = Date.now()) {
   if (at > now + 10000 || now - at > 300000) return;
   const taipei = new Date(at + 28800000).toISOString();
   const start = Math.floor((row.time + 28800) / 86400) * 86400 - 28800;
+  const history = samplesSince(row, start).map(([, price]) => price);
+  return {
+    price: row.price,
+    at,
+    date: taipei.slice(0, 10),
+    time: taipei.slice(11, 19),
+    history,
+  };
+}
+
+function samplesSince(row, start) {
   const samples = new Map();
   if (Array.isArray(row.points)) {
-    for (const point of row.points.slice(-2000)) {
+    for (const point of row.points.slice(-10000)) {
       if (!Array.isArray(point)) continue;
       const [t, price] = point;
       if (
@@ -93,15 +109,20 @@ export function localVix(row, now = Date.now()) {
         samples.set(t, price);
     }
   }
-  const history = [...samples.keys()]
-    .sort((a, b) => a - b)
-    .map((t) => samples.get(t));
-  history.push(row.price);
-  return {
-    price: row.price,
-    at,
-    date: taipei.slice(0, 10),
-    time: taipei.slice(11, 19),
-    history,
-  };
+  samples.set(row.time, row.price);
+  return [...samples].sort(([a], [b]) => a - b);
+}
+
+export function futureSeries(row, now = Date.now()) {
+  const quote = localFuture(row, now);
+  if (!quote) return;
+  // Taipei overnight trading can continue past midnight.
+  const midnight = Math.floor((row.time + 28800) / 86400) * 86400 - 28800;
+  const start =
+    row.marketStatus === "day"
+      ? midnight + 31500
+      : row.marketStatus === "night"
+        ? midnight + 54000 - (row.time < midnight + 54000 ? 86400 : 0)
+        : row.time - 50400;
+  return { at: quote.at, price: quote.price, points: samplesSince(row, start) };
 }
