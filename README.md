@@ -128,7 +128,7 @@ Pages 在建置時執行 scripts/session.mjs，從獨立網路擷取大盤、台
 
 從平常記帳的站台開啟「設定 → 內網行情 · VPN / Docker」。按「測試連線」可單次測試，勾選啟用後按「儲存行情設定」才會自動查詢。JSON 備份包含已儲存的網址與開關，請勿在網址中輸入密碼、金鑰或權杖。關閉開關後清空網址再存，可移除記錄。
 
-行情網址可自由填入 HTTP 或 HTTPS 位置，不用修改站台允許清單。直接在 Safari 開啟網址不代表網站可以跨域讀取資料。裝置須允許區域網路連線。VPN 提供路由，HTTPS 網站仍可能封鎖 HTTP，行情服務也需允許本站的 CORS。若 Docker 已有反向代理，僅對 GET /api/quotes 允許 https://rayjfh.github.io 和 https://stockpnl.rayjfh917.workers.dev，按請求來源回傳單一 Access-Control-Allow-Origin，並加 Vary: Origin。啟用後優先讀取個股、加權 t00、費半 ^SOX、台指期 TXF 與 TXF.points 盤中走勢，台指 VIX 讀 VIXTWN 與當日 points，時間為 Unix 秒。超過五分鐘即回退，台指 VIX 改顯示期交所收盤資料。無效、過期或連線失敗時保留原行情途徑。
+行情網址可自由填入 HTTP 或 HTTPS 位置，不用修改站台允許清單。直接在 Safari 開啟網址不代表網站可以跨域讀取資料。裝置須允許區域網路連線。VPN 提供路由，HTTPS 網站仍可能封鎖 HTTP，行情服務也需允許本站的 CORS。若 Docker 已有反向代理，僅對 GET /api/quotes 允許 https://rayjfh.github.io 和 https://stockpnl.rayjfh917.workers.dev，按請求來源回傳單一 Access-Control-Allow-Origin，並加 Vary: Origin。持股優先使用已連接的富果，缺價才使用內網。啟用內網後優先讀取加權 t00、費半 ^SOX、台指期 TXF 與 TXF.points 盤中走勢，台指 VIX 讀 VIXTWN 與當日 points，時間為 Unix 秒。超過五分鐘即回退，台指 VIX 改顯示期交所收盤資料。無效、過期或連線失敗時保留原行情途徑。
 
 #### 選用 Docker HTTPS 轉接
 

@@ -292,6 +292,20 @@ test("記住金鑰，重開自動查價、30秒更新、清除", async ({ page, 
   await page.getByText("確認儲存").click();
   await expect(page.locator(".row")).toHaveCount(1);
   await page.getByLabel("設定").click();
+  const feed = "https://vpn.example.org/quotes";
+  await context.route(feed, (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: {
+        2330: { price: 150, prev: 100, time: Math.floor(Date.now() / 1000) },
+      },
+    }),
+  );
+  await page.getByLabel("行情 API 網址").fill(feed);
+  await page.getByLabel("啟用內網行情").check();
+  await page.getByText("儲存行情設定").click();
+  await expect(page.getByText("已啟用內網行情")).toBeVisible();
+  await expect(page.locator(".row")).toContainText("150.00");
   await page.getByLabel("富果 API Key").fill("fake-local");
   await page.getByLabel("在此裝置記住金鑰").check();
   await page.getByText("驗證並連接富果").click();

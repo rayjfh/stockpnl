@@ -142,32 +142,34 @@ export function sample() {
   };
 }
 
-export async function preferredQuotes(
+export async function withLocalBackup(
   symbols: string[],
-  fallback: (missing: string[]) => Promise<Quote[]>,
+  primary: Promise<Quote[]>,
 ) {
-  const missing = new Set(symbols);
-  const rows: Quote[] = [];
+  let rows: Quote[] = [];
+  let failure: unknown;
   try {
-    const feed = await db.feeds.get("quotes");
-    const local = feed?.enabled
-      ? stockRows(await fetchFeed(feed.url))
-      : import.meta.env.VITE_LOCAL_INDICES === "1"
-        ? await request("/local-stocks", {}, 9500)
-        : [];
-    for (const item of local) {
-      const q = quote.safeParse(item);
-      if (q.success && missing.delete(q.data.s)) rows.push(q.data);
-    }
-  } catch {
-    /* Fall through to the configured quote provider. */
+    rows = await primary;
+  } catch (error) {
+    failure = error;
   }
+  const missing = new Set(symbols.filter((s) => !rows.some((q) => q.s === s)));
   if (missing.size) {
     try {
-      rows.push(...(await fallback([...missing])));
-    } catch (error) {
-      if (!rows.length) throw error;
+      const feed = await db.feeds.get("quotes");
+      const backup = feed?.enabled
+        ? stockRows(await fetchFeed(feed.url))
+        : import.meta.env.VITE_LOCAL_INDICES === "1"
+          ? await request("/local-stocks", {}, 9500)
+          : [];
+      for (const item of backup) {
+        const q = quote.safeParse(item);
+        if (q.success && missing.delete(q.data.s)) rows.push(q.data);
+      }
+    } catch {
+      /* Keep valid primary quotes. */
     }
   }
+  if (!rows.length && failure) throw failure;
   return rows;
 }

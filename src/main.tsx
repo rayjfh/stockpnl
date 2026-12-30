@@ -52,7 +52,7 @@ import {
   connect,
   endpoint,
   discover,
-  preferredQuotes,
+  withLocalBackup,
 } from "./market";
 import { Chart, Spark, fakePoints } from "./Chart";
 import { Editor, type Form } from "./Editor";
@@ -252,8 +252,9 @@ function App() {
       }
 
       const codes = symbols.split(",");
-      const list = await preferredQuotes(codes, (missing) =>
-        direct ? directQuotes(missing) : market.fetch(missing),
+      const list = await withLocalBackup(
+        codes,
+        direct ? directQuotes(codes) : market.fetch(codes),
       );
       if (endpoint && list.some((q) => q.delay.includes("盤後")))
         msg("盤中報價不足，部分股票僅有盤後資料");
@@ -264,8 +265,7 @@ function App() {
           if (
             !old ||
             old.at < q.at ||
-            (old.at === q.at &&
-              (q.source === "富果 Fugle" || q.source === "內網行情"))
+            (old.at === q.at && q.source === "富果 Fugle")
           )
             await db.priceCache.put(q);
         }
