@@ -1,3 +1,7 @@
+import { subscribe } from "./stream";
+import { stockRows } from "../scripts/feed";
+import { fetchFeed } from "./feed";
+import { quote as checkedQuote } from "./model";
 import { RollingNumber } from "./RollingNumber";
 import { useInstall } from "./useInstall";
 import { Indices } from "./Indices";
@@ -161,7 +165,7 @@ function App() {
     invest = sum(rows, "invest");
   const feedUrl = useLiveQuery(async () => {
     const f = await db.feeds.get("quotes");
-    return f?.enabled ? f.url : "";
+    return f ? (f.enabled ? f.url : "") : location.origin + "/api/quotes";
   });
   const symbols = [...new Set(actual.map((x) => x.s))].sort().join(",");
   const date = day(),
@@ -252,10 +256,16 @@ function App() {
       }
 
       const codes = symbols.split(",");
-      const list = await withLocalBackup(
-        codes,
-        direct ? directQuotes(codes) : market.fetch(codes),
-      );
+      const board = feedUrl ? await fetchFeed(feedUrl).catch(() => ({})) : {};
+      const list = stockRows(board).filter(q => codes.includes(q.s) && checkedQuote.safeParse(q).success);
+      const rest = codes.filter(s => !list.some(q => q.s === s));
+      if (rest.length) {
+        try {
+          list.push(...await withLocalBackup(rest, direct ? directQuotes(rest) : market.fetch(rest)));
+        } catch (error) {
+          if (!list.length) throw error;
+        }
+      }
       if (endpoint && list.some((q) => q.delay.includes("盤後")))
         msg("盤中報價不足，部分股票僅有盤後資料");
       batch.current = Date.now();
@@ -295,6 +305,20 @@ function App() {
       window.removeEventListener("offline", update);
     };
   }, []);
+  useEffect(() => {
+    if (!symbols || demo || !online || !+seconds || feedUrl !== location.origin + "/api/quotes") return;
+    const codes = new Set(symbols.split(","));
+    return subscribe(data => {
+      const updates = stockRows(data).filter(q => codes.has(q.s) && checkedQuote.safeParse(q).success);
+      if (!updates.length) return;
+      void db.transaction("rw", db.priceCache, async () => {
+        for (const q of updates) {
+          const old = await db.priceCache.get(q.s);
+          if (!old || old.at < q.at) await db.priceCache.put(q);
+        }
+      }).catch(() => {});
+    });
+  }, [symbols, demo, online, seconds, feedUrl]);
   useEffect(() => {
     batch.current = 0;
     if (feedUrl === undefined || !online || !symbols) {

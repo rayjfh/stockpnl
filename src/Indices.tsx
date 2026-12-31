@@ -1,3 +1,4 @@
+import { subscribe } from "./stream";
 import { fetchFeed } from "./feed";
 import {
   futureSeries,
@@ -183,11 +184,21 @@ export function Indices({
       seconds && (url || feedUrl) && online
         ? window.setInterval(update, seconds * 1000)
         : undefined;
+    const unsubscribe = online && seconds && feedUrl === location.origin + "/api/quotes"
+      ? subscribe(data => {
+          const local: Record<string, IndexSnapshot> = {};
+          supplement(local, data);
+          if (active && Object.keys(local).length) {
+            mergeLive(local);
+            tick(Date.now());
+          }
+        }) : undefined;
     const clock = window.setInterval(() => tick(Date.now()), 30000);
     document.addEventListener("visibilitychange", update);
     return () => {
       active = false;
       clearInterval(timer);
+      unsubscribe?.();
       clearInterval(clock);
       document.removeEventListener("visibilitychange", update);
     };

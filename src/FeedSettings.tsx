@@ -12,8 +12,8 @@ export function FeedSettings() {
     [enabled, toggle] = useState<boolean>(),
     [busy, setBusy] = useState(false),
     [message, show] = useState("");
-  const value = url ?? saved?.url ?? "http://192.168.1.111:8900/api/quotes";
-  const on = enabled ?? saved?.enabled ?? false;
+  const value = url ?? saved?.url ?? location.origin + "/api/quotes";
+  const on = enabled ?? saved?.enabled ?? true;
   async function apply(test: boolean) {
     setBusy(true);
     show("");
@@ -90,7 +90,7 @@ export function FeedSettings() {
       </label>
       <p>
         台指期、台指
-        VIX、加權及費半優先使用內網。持股優先使用富果，缺價才用內網。備份會保留網址與開關。
+        VIX、加權及費半優先使用內網。持股優先使用盤勢站，缺價才用備援。備份會保留網址與開關。
       </p>
       <div className="flex gap-2 flex-wrap">
         <button

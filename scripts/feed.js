@@ -45,7 +45,7 @@ export function stockRows(data) {
         s,
         price: String(row.price),
         prev: String(row.prev),
-        at: new Date(q.at).toISOString(),
+        at: new Date(Number.isSafeInteger(row.tradeUs) && Math.floor(row.tradeUs / 1000000) === q.at / 1000 ? Math.floor(row.tradeUs / 1000) : q.at).toISOString(),
         ...Object.fromEntries(
           ["open", "high", "low"]
             .filter((k) => Number.isFinite(row[k]) && row[k] > 0)

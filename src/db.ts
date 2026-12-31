@@ -78,7 +78,7 @@ export class Database extends Dexie {
   priceCache!: Table<Quote, string>;
   importHistory!: Table<z.infer<typeof history>, string>;
   screenshots!: Table<z.infer<typeof screen>, string>;
-  constructor(name = "StockPnLDB") {
+  constructor(name = "StockPnLTrialDB") {
     super(name);
     this.version(1).stores({ ...schema, transactions: "id" });
     this.version(2)
