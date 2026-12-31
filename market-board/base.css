@@ -1,8 +1,0 @@
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px "Host Grotesk","Microsoft JhengHei",sans-serif}
-button,input{font:inherit;color:inherit;background:#202630;border:1px solid #39424e;border-radius:5px;padding:6px 12px;min-width:0}
-button{cursor:pointer}
-button:hover,input:focus{border-color:var(--accent)}
-[hidden]{display:none!important}
-time,.number{font-family:var(--mono);font-variant-numeric:tabular-nums}
-p,small{color:var(--muted)}
